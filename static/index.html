@@ -1,0 +1,1103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0a0a0a">
+<link rel="manifest" href="/static/manifest.json">
+<title>BHS Task Board</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+html,body{height:100%;overflow:hidden;background:#0a0a0a;}
+body{color:#e8e8e8;font-family:system-ui,-apple-system,sans-serif;display:flex;flex-direction:column;max-width:640px;margin:0 auto;}
+:root{
+  --accent:#e8a020;--green:#4ade80;--red:#f87171;--blue:#60a5fa;
+  --surface:#161616;--border:#252525;--muted:#555;--text:#e8e8e8;
+}
+
+/* ── HEADER ── */
+.app-header{background:#111;border-bottom:1px solid var(--border);padding:11px 16px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;}
+.app-title{font-family:monospace;font-size:1rem;letter-spacing:3px;color:var(--accent);font-weight:700;}
+.header-meta{font-family:monospace;font-size:0.6rem;color:var(--muted);text-align:right;line-height:1.5;}
+#save-dot{display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--green);opacity:0;transition:opacity .4s;vertical-align:middle;margin-left:4px;}
+
+/* ── NAV ── */
+.bottom-nav{background:#111;border-top:1px solid var(--border);display:flex;flex-shrink:0;}
+.nav-btn{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 4px 7px;cursor:pointer;border:none;background:transparent;color:var(--muted);font-family:monospace;font-size:0.55rem;letter-spacing:1px;border-top:2px solid transparent;transition:color .15s;}
+.nav-btn.active{color:var(--accent);border-top-color:var(--accent);}
+.nav-icon{font-size:1.15rem;line-height:1;}
+
+/* ── SCROLL AREA ── */
+.tab-content{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;}
+.tab-pane{display:none;padding-bottom:16px;}
+.tab-pane.active{display:block;}
+
+/* ── NOTIFICATION BANNER ── */
+#notif-bar{display:none;background:#1a1500;border-bottom:1px solid #3a2e00;padding:9px 14px;align-items:center;gap:10px;font-size:0.72rem;color:#aaa;}
+#notif-bar.show{display:flex;}
+#notif-bar button{background:var(--accent);border:none;border-radius:4px;color:#000;font-family:monospace;font-size:0.6rem;font-weight:700;padding:5px 10px;cursor:pointer;flex-shrink:0;}
+#notif-bar .nb-dismiss{background:none;color:var(--muted);font-size:0.9rem;cursor:pointer;padding:0 4px;border:none;}
+
+/* ── TODAY TAB ── */
+.today-pad{padding:14px 14px 0;}
+.sec-label{font-family:monospace;font-size:0.58rem;letter-spacing:2px;color:var(--muted);margin-bottom:8px;text-transform:uppercase;}
+
+/* Empty / plan prompt */
+.plan-prompt{text-align:center;padding:36px 20px;}
+.plan-prompt-icon{font-size:2.8rem;margin-bottom:10px;}
+.plan-prompt-title{font-size:1.05rem;font-weight:700;margin-bottom:6px;color:#999;}
+.plan-prompt-sub{font-family:monospace;font-size:0.65rem;color:var(--muted);line-height:1.6;margin-bottom:20px;}
+.plan-day-btn{display:block;width:100%;padding:17px;background:var(--accent);border:none;border-radius:8px;color:#000;font-family:monospace;font-size:0.85rem;font-weight:700;letter-spacing:2px;cursor:pointer;margin-bottom:12px;}
+.plan-day-btn:active{opacity:.85;}
+
+/* Suggestions below plan prompt */
+.suggest-card{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--surface);border:1px solid var(--border);border-left:3px solid #333;border-radius:6px;margin-bottom:7px;cursor:pointer;}
+.suggest-card:active{background:#1e1e1e;}
+.suggest-body{flex:1;min-width:0;}
+.suggest-title{font-size:0.82rem;font-weight:600;line-height:1.3;}
+.suggest-meta{font-family:monospace;font-size:0.58rem;color:var(--muted);margin-top:3px;}
+.add-circle{width:32px;height:32px;border:1px solid var(--green);border-radius:50%;background:#0a1a0a;color:var(--green);font-size:1.1rem;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:all .15s;}
+.add-circle.added{background:#1a0a0a;border-color:var(--red);color:var(--red);}
+
+/* Active task — FOCUS MODE */
+.active-card{background:#0f1a0a;border:1px solid #2a4a1a;border-left:4px solid var(--green);border-radius:10px;padding:18px;margin-bottom:14px;}
+.active-label{font-family:monospace;font-size:0.58rem;letter-spacing:2px;color:var(--green);margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;}
+.active-title{font-size:1.15rem;font-weight:700;line-height:1.28;margin-bottom:3px;}
+.active-cat{font-family:monospace;font-size:0.6rem;color:var(--muted);margin-bottom:16px;}
+.timer-big{font-family:monospace;font-size:3rem;font-weight:700;text-align:center;letter-spacing:2px;line-height:1;color:var(--text);}
+.timer-sub{font-family:monospace;font-size:0.62rem;color:var(--muted);text-align:center;margin:4px 0 12px;}
+.progress-wrap{background:#1a1a1a;border-radius:4px;height:7px;margin-bottom:14px;overflow:hidden;}
+.progress-bar{height:100%;border-radius:4px;transition:width .6s,background .4s;background:var(--green);}
+.progress-bar.warn{background:var(--accent);}
+.progress-bar.over{background:var(--red);}
+.btn-done{width:100%;padding:18px;background:var(--green);border:none;border-radius:8px;color:#000;font-family:monospace;font-size:1rem;font-weight:700;letter-spacing:2px;cursor:pointer;margin-bottom:10px;}
+.btn-done:active{background:#3ab870;}
+.secondary-row{display:flex;gap:8px;}
+.btn-sec{flex:1;padding:12px 8px;background:transparent;border:1px solid var(--border);border-radius:7px;color:var(--muted);font-family:monospace;font-size:0.68rem;cursor:pointer;text-align:center;transition:all .15s;}
+.btn-sec:active{background:#1e1e1e;color:var(--text);}
+.btn-sec.extend{border-color:#1e3a6a;color:var(--blue);}
+
+/* Next up task row */
+.up-next-card{background:var(--surface);border:1px solid var(--border);border-left:3px solid #444;border-radius:7px;padding:12px 14px;margin-bottom:8px;}
+.up-next-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;}
+.up-next-num{font-family:monospace;font-size:0.65rem;color:var(--muted);flex-shrink:0;padding-top:2px;}
+.up-next-body{flex:1;min-width:0;}
+.up-next-title{font-size:0.85rem;font-weight:600;line-height:1.3;margin-bottom:5px;}
+.up-next-tags{display:flex;gap:5px;flex-wrap:wrap;}
+.tag{font-family:monospace;font-size:0.56rem;padding:2px 6px;border-radius:3px;border:1px solid;}
+.tag-time{color:var(--blue);border-color:#1e3060;background:#080e20;}
+.tag-pri-critical{color:#f87171;border-color:#401010;background:#150606;}
+.tag-pri-high{color:#fb923c;border-color:#402010;background:#150a06;}
+.tag-pri-medium{color:#facc15;border-color:#403800;background:#141000;}
+.tag-pri-low{color:#64748b;border-color:#252f3a;background:#080c10;}
+.up-next-actions{display:flex;gap:6px;flex-shrink:0;margin-top:2px;}
+.start-btn{padding:7px 14px;background:#0a1a0a;border:1px solid var(--green);border-radius:5px;color:var(--green);font-family:monospace;font-size:0.65rem;font-weight:700;cursor:pointer;transition:all .15s;}
+.start-btn:active{background:#162816;}
+.remove-btn{width:32px;height:32px;background:transparent;border:1px solid var(--border);border-radius:5px;color:var(--muted);font-size:0.75rem;cursor:pointer;display:flex;align-items:center;justify-content:center;}
+.remove-btn:active{background:#1e1e1e;}
+.time-input{width:44px;background:#111;border:1px solid #333;border-radius:3px;color:var(--blue);font-family:monospace;font-size:0.62rem;padding:2px 4px;text-align:center;}
+.time-input:focus{outline:none;border-color:var(--blue);}
+
+/* Stops */
+.stops-card{background:#100e00;border:1px solid #2a2800;border-radius:8px;padding:12px 14px;margin-bottom:10px;}
+.stops-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;}
+.stops-title{font-family:monospace;font-size:0.6rem;letter-spacing:2px;color:var(--accent);}
+.maps-link-btn{background:var(--accent);border:none;border-radius:5px;color:#000;font-family:monospace;font-size:0.62rem;font-weight:700;padding:7px 13px;cursor:pointer;text-decoration:none;display:inline-block;}
+.stop-row{display:flex;align-items:center;gap:9px;padding:7px 0;border-bottom:1px solid #1e1c00;}
+.stop-row:last-child{border-bottom:none;}
+.stop-check{width:22px;height:22px;border:1px solid #333;border-radius:4px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:0.7rem;flex-shrink:0;}
+.stop-check.done{background:var(--green);border-color:var(--green);color:#000;}
+.stop-name{flex:1;font-size:0.82rem;font-weight:600;}
+.stop-items{font-family:monospace;font-size:0.6rem;color:var(--muted);}
+.stop-remove{background:none;border:none;color:#333;font-size:0.85rem;cursor:pointer;padding:0 2px;}
+.stop-remove:active{color:var(--red);}
+.add-stop-row{display:flex;gap:7px;margin-top:10px;}
+.stop-select{flex:1;background:#0a0a00;border:1px solid #2a2800;color:var(--text);border-radius:5px;padding:7px 8px;font-family:monospace;font-size:0.68rem;}
+.btn-add-stop{background:transparent;border:1px solid var(--accent);border-radius:5px;color:var(--accent);font-family:monospace;font-size:0.68rem;padding:7px 13px;cursor:pointer;}
+.btn-add-stop:active{background:#1a1200;}
+
+/* ── LIST TAB ── */
+.list-filters{padding:10px 14px;display:flex;gap:6px;overflow-x:auto;border-bottom:1px solid var(--border);flex-shrink:0;-webkit-overflow-scrolling:touch;}
+.filter-pill{flex-shrink:0;padding:5px 12px;border-radius:20px;border:1px solid var(--border);background:transparent;color:var(--muted);font-family:monospace;font-size:0.58rem;cursor:pointer;white-space:nowrap;transition:all .15s;}
+.filter-pill.on{border-color:var(--accent);color:var(--accent);background:rgba(232,160,32,.08);}
+.list-body{padding:10px 14px;}
+.cat-header{font-family:monospace;font-size:0.6rem;letter-spacing:2px;color:var(--muted);padding:10px 0 6px;display:flex;align-items:center;gap:8px;}
+.cat-line{flex:1;height:1px;background:var(--border);}
+.list-card{background:var(--surface);border:1px solid var(--border);border-left:4px solid #333;border-radius:7px;padding:11px 13px;margin-bottom:7px;transition:opacity .2s;}
+.list-card.is-done{opacity:.2;}
+.lc-top{display:flex;align-items:flex-start;gap:10px;}
+.lc-check{width:20px;height:20px;border:2px solid var(--border);border-radius:4px;cursor:pointer;flex-shrink:0;margin-top:2px;display:flex;align-items:center;justify-content:center;font-size:0.68rem;transition:all .15s;}
+.list-card.is-done .lc-check{background:var(--green);border-color:var(--green);color:#000;}
+.lc-body{flex:1;min-width:0;}
+.lc-title{font-size:0.85rem;font-weight:600;line-height:1.38;margin-bottom:4px;}
+.list-card.is-done .lc-title{text-decoration:line-through;color:var(--muted);}
+.lc-note{font-size:0.68rem;color:#777;line-height:1.45;font-style:italic;margin-bottom:6px;}
+.lc-tags{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px;}
+.lc-actions{display:flex;gap:6px;justify-content:flex-end;align-items:center;}
+.today-btn{padding:5px 11px;border-radius:4px;border:1px solid var(--green);background:#0a1a0a;color:var(--green);font-family:monospace;font-size:0.6rem;cursor:pointer;transition:all .15s;white-space:nowrap;}
+.today-btn.on-today{background:var(--green);color:#000;font-weight:700;}
+.today-btn:active{opacity:.8;}
+.blocked-tag{font-family:monospace;font-size:0.56rem;padding:2px 6px;border-radius:3px;background:#080820;color:#4466bb;border:1px solid #1a204a;}
+
+/* ── SUPPLIES TAB ── */
+.supplies-pad{padding:14px;}
+.store-block{background:var(--surface);border:1px solid var(--border);border-radius:8px;margin-bottom:10px;overflow:hidden;}
+.store-hdr{padding:11px 14px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border);}
+.store-hdr-name{font-weight:700;font-size:0.88rem;}
+.store-hdr-right{font-family:monospace;font-size:0.6rem;color:var(--muted);}
+.store-items-wrap{padding:6px 14px;}
+.sup-item{display:flex;align-items:center;gap:9px;padding:7px 0;border-bottom:1px solid #111;}
+.sup-item:last-child{border-bottom:none;}
+.sup-cb{width:20px;height:20px;border:1px solid var(--border);border-radius:3px;cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:0.68rem;transition:all .15s;}
+.sup-cb.chk{background:var(--green);border-color:var(--green);color:#000;}
+.sup-item.chk .sup-text{text-decoration:line-through;color:var(--muted);}
+.sup-text{flex:1;font-size:0.8rem;line-height:1.35;}
+.sup-del{background:none;border:none;color:#333;cursor:pointer;font-size:0.85rem;padding:2px 5px;}
+.sup-del:active{color:var(--red);}
+.add-sup-form{padding:9px 14px;border-top:1px solid var(--border);display:flex;gap:7px;}
+.sup-input{flex:1;background:#111;border:1px solid var(--border);color:var(--text);border-radius:5px;padding:8px 10px;font-family:system-ui,sans-serif;font-size:0.8rem;}
+.sup-input:focus{outline:none;border-color:var(--accent);}
+.sup-add-btn{background:var(--accent);border:none;border-radius:5px;color:#000;font-family:monospace;font-size:0.68rem;font-weight:700;padding:8px 14px;cursor:pointer;}
+.sup-add-btn:active{opacity:.85;}
+
+/* ── PLAN SHEET ── */
+#plan-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:500;align-items:flex-end;}
+#plan-overlay.open{display:flex;}
+.plan-sheet{background:#111;border-radius:14px 14px 0 0;width:100%;max-height:88vh;overflow-y:auto;padding:14px;-webkit-overflow-scrolling:touch;}
+.plan-handle{width:36px;height:4px;background:#333;border-radius:2px;margin:0 auto 14px;}
+.plan-hdr{font-family:monospace;font-size:0.72rem;letter-spacing:2px;color:var(--accent);margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;}
+.plan-close{background:none;border:none;color:var(--muted);font-size:1.3rem;cursor:pointer;line-height:1;}
+.plan-confirm{width:100%;padding:15px;background:var(--accent);border:none;border-radius:8px;color:#000;font-family:monospace;font-weight:700;font-size:0.85rem;letter-spacing:2px;cursor:pointer;margin-top:14px;}
+.plan-confirm:active{opacity:.85;}
+.plan-suggest-row{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--surface);border:1px solid var(--border);border-radius:6px;margin-bottom:6px;}
+.plan-suggest-body{flex:1;min-width:0;}
+.plan-suggest-title{font-size:0.82rem;font-weight:600;line-height:1.3;}
+.plan-suggest-meta{font-family:monospace;font-size:0.58rem;color:var(--muted);margin-top:3px;}
+
+/* ── TOAST ── */
+#toast{position:fixed;bottom:76px;left:50%;transform:translateX(-50%);background:#1e1e1e;border:1px solid var(--accent);color:var(--text);font-family:monospace;font-size:0.72rem;padding:10px 18px;border-radius:20px;z-index:999;opacity:0;transition:opacity .3s;pointer-events:none;white-space:nowrap;max-width:90vw;text-align:center;}
+#toast.show{opacity:1;}
+</style>
+</head>
+<body>
+
+<div class="app-header">
+  <div class="app-title">BHS TASKS</div>
+  <div class="header-meta">
+    <span id="hdr-date"></span><br>
+    <span id="hdr-stats"></span><span id="save-dot"></span>
+  </div>
+</div>
+
+<div id="notif-bar">
+  <span style="flex:1">Enable reminders so the app can nudge you when it's time to wrap up a task.</span>
+  <button onclick="requestNotif()">ENABLE</button>
+  <button class="nb-dismiss" onclick="dismissNotifBar()">✕</button>
+</div>
+
+<div class="tab-content">
+  <div id="tab-today" class="tab-pane active"></div>
+  <div id="tab-list" class="tab-pane">
+    <div class="list-filters" id="list-filters"></div>
+    <div class="list-body" id="list-body"></div>
+  </div>
+  <div id="tab-supplies" class="tab-pane">
+    <div class="supplies-pad" id="supplies-body"></div>
+  </div>
+</div>
+
+<nav class="bottom-nav">
+  <button class="nav-btn active" onclick="switchTab('today')" id="nav-today">
+    <span class="nav-icon">📋</span>TODAY
+  </button>
+  <button class="nav-btn" onclick="switchTab('list')" id="nav-list">
+    <span class="nav-icon">☰</span>ALL TASKS
+  </button>
+  <button class="nav-btn" onclick="switchTab('supplies')" id="nav-supplies">
+    <span class="nav-icon">🛒</span>SUPPLIES
+  </button>
+</nav>
+
+<div id="plan-overlay" onclick="closePlanOverlay(event)">
+  <div class="plan-sheet" id="plan-sheet"></div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ─────────────────────────────────────────────
+//  TASK DATA
+// ─────────────────────────────────────────────
+const CAT = {
+  'setup':   {l:'SETUP / INFRASTRUCTURE', c:'#facc15'},
+  'biz-d':   {l:'BUSINESS / DIGITAL',     c:'#38bdf8'},
+  'biz-p':   {l:'BUSINESS / PHYSICAL',    c:'#fbbf24'},
+  'art':     {l:'ART / MARKET',           c:'#f97316'},
+  'truck-m': {l:'TRUCK / MECHANICAL',     c:'#4ade80'},
+  'truck-u': {l:'TRUCK / UPGRADES',       c:'#a3e635'},
+  'home-r':  {l:'HOME / REPAIRS',         c:'#f472b6'},
+  'home-m':  {l:'HOME / MAINTENANCE',     c:'#fb923c'},
+  'home-i':  {l:'HOME / IMPROVEMENTS',    c:'#c084fc'},
+  'personal':{l:'PERSONAL',              c:'#e879f9'},
+};
+const CAT_ORDER = ['setup','biz-d','biz-p','art','truck-m','truck-u','home-r','home-m','home-i','personal'];
+const PRI_W = {critical:0,high:1,medium:2,low:3};
+
+const T = [
+  {id:'s1',cat:'setup',pri:'critical',title:'Chrome Tab Groups – finish remaining 4 groups',note:'Already built 2. Continue from setup guide. Sequence: Command Center → Monitoring → Local App → Delegation.',mins:30,device:'laptop',deps:[]},
+  {id:'s2',cat:'setup',pri:'critical',title:'Test Retell SMS – send email to AT&T gateway',note:'Gmail → send any text to yournumber@txt.att.net. If you get a text, gateway works. 2-minute test.',mins:5,device:'phone',deps:[]},
+  {id:'s3',cat:'setup',pri:'critical',title:'Fix Retell SMS notifications',note:'After s2 test: if gateway works, fix Retell webhook config. If not, switch to Twilio.',mins:45,device:'laptop',deps:['s2']},
+  {id:'s4',cat:'setup',pri:'critical',title:'Set up Cowork – load SOP skill files',note:'Open Cowork on desktop. Point it at skill ZIP folder + BHS brand files.',mins:60,device:'laptop',deps:['s1']},
+  {id:'s5',cat:'setup',pri:'high',title:'Wire Bill callback dashboard to morning routine',note:'Auto-surface Retell inbound calls from last 24hrs on phone each morning.',mins:45,device:'laptop',deps:['s3','s4']},
+  {id:'s6',cat:'setup',pri:'high',title:'Document daily workflow sequence',note:'Morning + EOD steps. 10 steps max each. Build into OPS CENTER.',mins:30,device:'laptop',deps:['s1','s4','s5']},
+  {id:'s7',cat:'setup',pri:'high',title:'Add job photos to Google My Business',note:'At least 5 photos. Boosts clicks and local ranking.',mins:20,device:'phone',deps:[]},
+  {id:'s8',cat:'setup',pri:'medium',title:'Verify Google Search Console – check indexing',note:'Sitemap was submitted. Confirm pages indexed, fix crawl errors.',mins:15,device:'laptop',deps:[]},
+  {id:'bd1',cat:'biz-d',pri:'critical',title:'Get Google Business reviews – ask 3-5 customers',note:'Highest ROI marketing action. Text or call right now. One review changes your local ranking.',mins:20,device:'phone',deps:[]},
+  {id:'bd2',cat:'biz-d',pri:'critical',title:'Integrate calendar scheduling into Bill (Retell)',note:'Bill needs to book jobs without you. Add calendar node in Retell.',mins:120,device:'laptop',deps:['s4']},
+  {id:'bd3',cat:'biz-d',pri:'high',title:'Add Contact Form + FAQ page to beardsservices.com',note:'Captures leads 24/7.',mins:90,device:'laptop',deps:[]},
+  {id:'bd4',cat:'biz-d',pri:'high',title:'Connect Google Analytics to Search Console',note:'Finish the link so you see traffic + search data together.',mins:20,device:'laptop',deps:[]},
+  {id:'bd5',cat:'biz-d',pri:'high',title:'Cross-advertise across FB, Nextdoor, Google Business',note:'Consistent NAP. Add job photos.',mins:30,device:'phone',deps:[]},
+  {id:'bd6',cat:'biz-d',pri:'medium',title:'Write and post one SEO blog post',note:'Document a recent job with photos. 300-500 words.',mins:45,device:'laptop',deps:[]},
+  {id:'bd7',cat:'biz-d',pri:'medium',title:'Post before/after job video to Facebook',note:'30-60 seconds. Caption with services + location.',mins:20,device:'phone',deps:[]},
+  {id:'bd8',cat:'biz-d',pri:'medium',title:'Set up Google Ads – call-only local campaign',note:'$5-10/day. Do AFTER Analytics confirmed working.',mins:60,device:'laptop',deps:['bd4'],cl:150,ch:300},
+  {id:'bd9',cat:'biz-d',pri:'medium',title:'Set up Houzz or Angi contractor profile',note:'Free listing. Good for remodel and handyman traffic.',mins:30,device:'laptop',deps:[]},
+  {id:'bp1',cat:'biz-p',pri:'high',title:'Order business cards',mins:15,device:'both',cl:20,ch:45},
+  {id:'bp2',cat:'biz-p',pri:'high',title:'Order yard signs with logo + phone number',note:'Leave at job sites. Best passive local advertising.',mins:15,device:'both',cl:60,ch:120},
+  {id:'bp3',cat:'biz-p',pri:'medium',title:"Order hats & shirts with Beard's logo",note:'Printify – print on demand, no inventory.',mins:20,device:'both',cl:80,ch:150},
+  {id:'ar1',cat:'art',pri:'high',title:'Call Farmers Market – get booth requirements',note:'Ask about fees, application, dates, setup rules.',mins:15,device:'phone',deps:[]},
+  {id:'ar2',cat:'art',pri:'medium',title:'Select and price artwork for market booth',note:'Pull from 400+ pieces. Mat, price, organize by style.',mins:120,device:'both',deps:['ar1']},
+  {id:'ar3',cat:'art',pri:'medium',title:'Set up art booth display system',note:'Easels, wire grid panels, price tags, bags, receipt book.',mins:60,device:'both',deps:['ar1'],cl:30,ch:80},
+  {id:'tm1',cat:'truck-m',pri:'critical',title:'Measure lift height – center of axle to fender lip',note:'Write it down immediately. Determines correct shock length.',mins:10,device:'phone',deps:[]},
+  {id:'tm2',cat:'truck-m',pri:'critical',title:'Order correct rear shocks',note:'Use lift measurement. Bilstein/Rancho/KYB. RockAuto.',mins:20,device:'laptop',deps:['tm1'],cl:120,ch:240},
+  {id:'tm3',cat:'truck-m',pri:'critical',title:'Replace front struts',note:'Safety critical. Do before alignment.',mins:240,device:'both',cl:180,ch:320},
+  {id:'tm4',cat:'truck-m',pri:'critical',title:'Check & replace front lower ball joints',note:'Inspect before alignment – worn joints throw it immediately.',mins:60,device:'both',deps:['tm3'],cl:60,ch:160},
+  {id:'tm5',cat:'truck-m',pri:'critical',title:'Balance all four tires',note:'Do AFTER struts and shocks installed.',mins:60,device:'both',deps:['tm3'],cl:60,ch:80},
+  {id:'tm6',cat:'truck-m',pri:'critical',title:'Get 4-wheel alignment',note:'Do AFTER struts, ball joints, and tires balanced.',mins:90,device:'both',deps:['tm3','tm4','tm5'],cl:80,ch:110},
+  {id:'tm7',cat:'truck-m',pri:'high',title:'Inflate all tires to 60 PSI',note:'10-ply aftermarket 17" wheels. ~64 PSI ideal sweet spot.',mins:10,device:'both',deps:[]},
+  {id:'tm8',cat:'truck-m',pri:'high',title:'Change oil & filter',mins:45,device:'both',cl:35,ch:55},
+  {id:'tm9',cat:'truck-m',pri:'high',title:'Fill front differential fluid',mins:20,device:'both',cl:18,ch:28},
+  {id:'tm10',cat:'truck-m',pri:'high',title:'Check & top off transmission fluid',note:'Auto: Toyota WS ATF. Manual: 75W-90 GL-4.',mins:20,device:'both',cl:15,ch:35},
+  {id:'tm11',cat:'truck-m',pri:'high',title:'Check radiator – inspect for leaks, check coolant',mins:15,device:'both',cl:0,ch:20},
+  {id:'tm12',cat:'truck-m',pri:'high',title:'Check both front CV axles – inspect boots',note:'Torn boots, grease sling. Wiggle test for play.',mins:20,device:'both',deps:[]},
+  {id:'tm13',cat:'truck-m',pri:'high',title:'Check hub assemblies both sides',note:'Spin each wheel, feel for grinding or wobble.',mins:15,device:'both',deps:[]},
+  {id:'tm14',cat:'truck-m',pri:'high',title:'Fix blower motor wires & connector clip',note:'Check near firewall. Likely corroded ground or broken clip.',mins:45,device:'both',cl:5,ch:25},
+  {id:'tm15',cat:'truck-m',pri:'medium',title:'Seal windshield bottom – water into blower area',note:'Cowl seal. Urethane sealant + foam tape.',mins:30,device:'both',cl:12,ch:25},
+  {id:'tm16',cat:'truck-m',pri:'medium',title:'Fix wheel well liner – stops tire rubbing on turn',mins:20,device:'both',cl:0,ch:10},
+  {id:'tm17',cat:'truck-m',pri:'medium',title:'Reinstall skid plate / belly pan',mins:20,device:'both',cl:5,ch:20},
+  {id:'tm18',cat:'truck-m',pri:'medium',title:'Get windshield chip repaired',mins:30,device:'both',cl:10,ch:60},
+  {id:'tm19',cat:'truck-m',pri:'medium',title:'Compile full front-end suspension & leaf spring parts list',mins:45,device:'laptop',deps:[]},
+  {id:'tu1',cat:'truck-u',pri:'high',title:'Build modular tool storage system for truck bed',note:'Trade-specific modules. Hitch-mounted ladder extender.',mins:360,device:'both',cl:80,ch:200},
+  {id:'tu2',cat:'truck-u',pri:'medium',title:'Buy seat covers + dash cover',mins:15,device:'both',cl:55,ch:110},
+  {id:'tu3',cat:'truck-u',pri:'medium',title:'Buy and install fog lights',mins:60,device:'both',cl:35,ch:80},
+  {id:'tu4',cat:'truck-u',pri:'low',title:'Pop small dent out of brush guard',mins:30,device:'both'},
+  {id:'hr1',cat:'home-r',pri:'critical',title:'Fix roof leak – house / deck junction',note:'Water intrusion = structural damage. Highest priority on the house.',mins:180,device:'both',cl:40,ch:150},
+  {id:'hr2',cat:'home-r',pri:'high',title:'Seal shower/tub wall to tub – silicone caulk',note:'Prevents water behind walls. Silicone only.',mins:30,device:'both',cl:8,ch:15},
+  {id:'hr3',cat:'home-r',pri:'high',title:'Re-caulk bathtub window – full perimeter',mins:30,device:'both',cl:8,ch:15},
+  {id:'hr4',cat:'home-r',pri:'high',title:'Build insulated box / drip-edge surround for AC unit',note:'Stops water infiltration around window seal.',mins:120,device:'both',cl:40,ch:90},
+  {id:'hr5',cat:'home-r',pri:'high',title:'Inspect plumbing under house – washer drain + tub drain',note:'Confirm no active leaks before fixing flooring above.',mins:60,device:'both',cl:15,ch:80},
+  {id:'hr6',cat:'home-r',pri:'high',title:'Fix subfloor / flooring from underneath the house',note:'Do AFTER plumbing confirmed leak-free.',mins:240,device:'both',deps:['hr5'],cl:60,ch:200},
+  {id:'hm1',cat:'home-m',pri:'high',title:'Fill gas cans and mow the yard',mins:90,device:'both',cl:20,ch:40},
+  {id:'hm2',cat:'home-m',pri:'high',title:'Shampoo carpets throughout the house',mins:150,device:'both',cl:0,ch:50},
+  {id:'hm3',cat:'home-m',pri:'medium',title:'Clean out the refrigerator',mins:30,device:'both'},
+  {id:'hm4',cat:'home-m',pri:'medium',title:'Move kitchen items that belong in the shop',mins:20,device:'both'},
+  {id:'hm5',cat:'home-m',pri:'medium',title:'Apply wasp powder in all exterior cracks',note:'Early morning when wasps are inactive.',mins:20,device:'both',cl:8,ch:18},
+  {id:'hm6',cat:'home-m',pri:'medium',title:'Spray yard for insects – permethrin concentrate',mins:30,device:'both',cl:15,ch:40},
+  {id:'hm7',cat:'home-m',pri:'medium',title:'Build horsefly trap (Manitoba style)',note:'Black ball + bucket + funnel. Cheap and very effective.',mins:60,device:'both',cl:15,ch:30},
+  {id:'hm8',cat:'home-m',pri:'medium',title:'Manage driveway runoff – grade with skid steer',mins:120,device:'both'},
+  {id:'hm9',cat:'home-m',pri:'medium',title:"Help with Monica's front yard garden",mins:90,device:'both'},
+  {id:'hm10',cat:'home-m',pri:'medium',title:'Get rid of back skid steer',note:'Sell or haul off.',mins:60,device:'both'},
+  {id:'hi1',cat:'home-i',pri:'medium',title:'Change out bathroom sink / possibly full vanity',mins:180,device:'both',cl:80,ch:400},
+  {id:'hi2',cat:'home-i',pri:'medium',title:'Paint the living room',mins:240,device:'both',cl:60,ch:140},
+  {id:'hi3',cat:'home-i',pri:'low',title:'Paint the brown entertainment center',mins:120,device:'both',cl:20,ch:40},
+  {id:'hi4',cat:'home-i',pri:'low',title:'Decorate the living room',mins:60,device:'both'},
+  {id:'hi5',cat:'home-i',pri:'low',title:'Get new basketball goal or build DIY backboard',mins:90,device:'both',cl:30,ch:180},
+  {id:'hi6',cat:'home-i',pri:'low',title:'Swap out and clean HVAC vent covers',mins:30,device:'both',cl:20,ch:60},
+  {id:'hi7',cat:'home-i',pri:'low',title:'Get more mirror clips for bathroom',mins:10,device:'both',cl:5,ch:12},
+  {id:'hi8',cat:'home-i',pri:'low',title:"Fix fridge cubby – level so it doesn't lean back",mins:15,device:'both'},
+  {id:'hi9',cat:'home-i',pri:'low',title:'Hook up cloud lights',mins:20,device:'both'},
+  {id:'p1',cat:'personal',pri:'critical',title:'Figure out Easter – plans, food, kids',mins:20,device:'phone',deps:[]},
+  {id:'p2',cat:'personal',pri:'critical',title:"Find a way to reach Jazzy – birthday April 24th",note:'Try mutual contacts, social media, last known number.',mins:20,device:'phone',deps:[]},
+  {id:'p3',cat:'personal',pri:'high',title:"Avinley – get picture money together and send order form",mins:15,device:'both',deps:[]},
+  {id:'p4',cat:'personal',pri:'high',title:'Pay Monica',mins:5,device:'both',deps:[]},
+  {id:'p5',cat:'personal',pri:'high',title:"Find yours & Kendra's anniversary date",note:'Check texts, photos, or Facebook Memories.',mins:10,device:'phone',deps:[]},
+  {id:'p6',cat:'personal',pri:'medium',title:'Find charger for the drone',mins:15,device:'both',deps:[]},
+  {id:'p7',cat:'personal',pri:'medium',title:'Make summer plans + rough budget',mins:30,device:'both',deps:['p5']},
+  {id:'p8',cat:'personal',pri:'medium',title:'Order Dell laptop power port replacement part',note:'Look up model-specific DC jack first.',mins:15,device:'both',cl:8,ch:18},
+  {id:'p9',cat:'personal',pri:'low',title:'Replace Dell laptop power port',note:'Requires soldering or board removal.',mins:60,device:'both',deps:['p8']},
+  {id:'p10',cat:'personal',pri:'low',title:'Hook up cloud lights in bedroom',mins:20,device:'both'},
+];
+
+const STORE_ADDRESSES = {
+  'AutoZone':       'AutoZone,+Mountain+Home,+AR+72653',
+  'Home Depot':     'Home+Depot,+Mountain+Home,+AR+72653',
+  'Walmart':        'Walmart+Supercenter,+Mountain+Home,+AR+72653',
+  'Tractor Supply': 'Tractor+Supply+Co,+Mountain+Home,+AR+72653',
+  'Dollar Tree':    'Dollar+Tree,+Mountain+Home,+AR+72653',
+  'RockAuto':       null,
+  'Amazon':         null,
+  'Other':          null,
+};
+
+const DEFAULT_SUPPLIES = {
+  'AutoZone': ['Oil filter Wix 57356','5 qts 5W-30 or 0W-20 oil','Drain plug washer','75W-90 gear oil 1qt (front diff)','Fill plug crush washer x2','ATF Toyota WS or 75W-90 GL-4','Blower motor pigtail repair kit','Electrical tape + heat shrink','Urethane windshield sealant (Permatex)','Push-pin retainer clips','Silicone caulk x2','Caulk remover tool','Permethrin concentrate','Delta Dust or Drione wasp powder'],
+  'Amazon':   ['Fog light kit w/ harness – 2007 Tacoma','Seat covers front+rear – 2007 Tacoma','Dash cover mat','Cowl foam tape strip','Dell DC power jack (check model first)','Black beach ball (horsefly trap)','Display easels / wire grid panels'],
+  'Home Depot': ['Ice & water shield / roofing membrane','Roofing screws + flashing','Butyl tape / roof sealant','PVC pipe & fittings (if needed)','ABS cement & primer','3/4" OSB or plywood (subfloor)','Construction adhesive + screws','Moisture barrier / vapor sheeting','1.5" foam board insulation (AC surround)','Drip edge metal 10 ft','Aluminum flashing tape','Interior paint 2 gallons','Primer 1 gallon','Roller covers, brushes, tape','2x4 + plywood (truck bed storage)','Metal angle iron + carriage bolts','Hinges, latches, handles','5-gallon bucket + lid (horsefly trap)'],
+  'RockAuto': ['Front strut assemblies x2 loaded – 2007 Tacoma','Strut mount hardware kit','Front lower ball joints x2 – 2007 Tacoma','Rear shocks x2 – MEASURE LIFT HEIGHT FIRST'],
+  'Other':    ['4-wheel tire balance – local tire shop (~$60-80)','4-wheel alignment – local shop (~$80-110) AFTER struts','250-500 business cards – Vistaprint (~$20-45)','5-10 yard signs 18"x24" – Signazon (~$60-120)','4 custom shirts – Printify (~$40-70)','4 embroidered hats – Printify/4imprint (~$40-80)','Carpet machine rental – Home Depot (if needed)'],
+};
+
+// ─────────────────────────────────────────────
+//  STATE
+// ─────────────────────────────────────────────
+let state = {
+  done: [],
+  supplies: buildDefaultSupplies(),
+  today: { date: '', tasks: [], stops: [], activeId: null, activeStartMs: null }
+};
+
+function buildDefaultSupplies() {
+  const s = {};
+  for (const store of Object.keys(DEFAULT_SUPPLIES)) {
+    s[store] = DEFAULT_SUPPLIES[store].map(t => ({text: t, checked: false}));
+  }
+  return s;
+}
+
+async function loadState() {
+  try {
+    const r = await fetch('/api/state');
+    const d = await r.json();
+    if (d && Array.isArray(d.done)) {
+      state.done = d.done;
+      if (d.today && d.today.date) state.today = d.today;
+      if (d.supplies) state.supplies = d.supplies;
+    }
+  } catch(e) {}
+  checkDayRollover();
+  renderAll();
+  startTimerTick();
+}
+
+function saveState() {
+  fetch('/api/state', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify(state)
+  }).then(() => flashSave()).catch(() => {});
+}
+
+function flashSave() {
+  const dot = document.getElementById('save-dot');
+  dot.style.opacity = '1';
+  setTimeout(() => dot.style.opacity = '0', 1200);
+}
+
+function checkDayRollover() {
+  const today = todayStr();
+  if (state.today.date !== today) {
+    // New day: reset today plan but keep done list
+    state.today = { date: today, tasks: [], stops: [], activeId: null, activeStartMs: null };
+  }
+}
+
+function todayStr() {
+  return new Date().toISOString().split('T')[0];
+}
+
+// ─────────────────────────────────────────────
+//  HELPERS
+// ─────────────────────────────────────────────
+function getTask(id) { return T.find(t => t.id === id); }
+function isDone(id) { return state.done.includes(id); }
+function isOnToday(id) { return state.today.tasks.some(t => t.id === id); }
+function isBlocked(t) { return t.deps && t.deps.some(d => !isDone(d)); }
+function fmtMins(m) {
+  if (m < 60) return m + 'min';
+  const h = Math.floor(m/60), r = m%60;
+  return r ? h+'hr '+r+'m' : h+'hr';
+}
+function fmtElapsed(ms) {
+  const s = Math.floor(ms/1000);
+  const h = Math.floor(s/3600), m = Math.floor((s%3600)/60), sc = s%60;
+  if (h) return `${h}:${String(m).padStart(2,'0')}:${String(sc).padStart(2,'0')}`;
+  return `${m}:${String(sc).padStart(2,'0')}`;
+}
+
+// ─────────────────────────────────────────────
+//  TODAY TAB
+// ─────────────────────────────────────────────
+function renderToday() {
+  const el = document.getElementById('tab-today');
+  const td = state.today;
+
+  if (!td.tasks.length) {
+    el.innerHTML = renderPlanPrompt();
+    renderQuickSuggestions();
+    return;
+  }
+
+  let html = '<div class="today-pad">';
+
+  // Active task
+  if (td.activeId) {
+    const task = getTask(td.activeId);
+    const todayEntry = td.tasks.find(t => t.id === td.activeId);
+    const estMins = todayEntry ? todayEntry.estimatedMins : (task ? task.mins : 30);
+    html += renderActiveCard(task, estMins);
+  }
+
+  // Remaining tasks (not done today, not active)
+  const remaining = td.tasks.filter(t => !isDone(t.id) && t.id !== td.activeId);
+  if (remaining.length) {
+    html += `<div class="sec-label">${td.activeId ? 'UP NEXT' : 'TODAY\'S PLAN'}</div>`;
+    remaining.forEach((entry, i) => {
+      const task = getTask(entry.id);
+      if (task) html += renderUpNextRow(task, entry, i + 1);
+    });
+  }
+
+  // Completed today
+  const doneToday = td.tasks.filter(t => isDone(t.id));
+  if (doneToday.length) {
+    html += `<div class="sec-label" style="margin-top:14px">DONE TODAY ✓</div>`;
+    doneToday.forEach(entry => {
+      const task = getTask(entry.id);
+      if (task) html += `<div class="up-next-card" style="opacity:.3"><div class="up-next-title" style="text-decoration:line-through">${task.title}</div></div>`;
+    });
+  }
+
+  // Stops
+  if (td.stops.length || true) html += renderStopsSection();
+
+  html += '<div style="height:8px"></div>';
+  html += `<button class="plan-day-btn" style="background:transparent;border:1px solid var(--border);color:var(--muted);margin-top:4px;" onclick="openPlanOverlay()">EDIT TODAY'S PLAN</button>`;
+  html += '</div>';
+
+  el.innerHTML = html;
+}
+
+function renderPlanPrompt() {
+  return `<div class="today-pad">
+    <div class="plan-prompt">
+      <div class="plan-prompt-icon">☀️</div>
+      <div class="plan-prompt-title">Good morning, Brian.</div>
+      <div class="plan-prompt-sub">Pick what you're tackling today.<br>The app keeps you on track while you work.</div>
+      <button class="plan-day-btn" onclick="openPlanOverlay()">PLAN MY DAY</button>
+    </div>
+    <div class="sec-label">SUGGESTED – CRITICAL FIRST</div>
+    <div id="suggest-list"></div>
+  </div>`;
+}
+
+function renderQuickSuggestions() {
+  const el = document.getElementById('suggest-list');
+  if (!el) return;
+  const suggestions = T
+    .filter(t => !isDone(t.id) && !isBlocked(t))
+    .sort((a,b) => (PRI_W[a.pri]||3) - (PRI_W[b.pri]||3))
+    .slice(0, 6);
+  el.innerHTML = suggestions.map(t => {
+    const col = CAT[t.cat]?.c || '#888';
+    const onT = isOnToday(t.id);
+    return `<div class="suggest-card" style="border-left-color:${col}">
+      <div class="suggest-body">
+        <div class="suggest-title">${t.title}</div>
+        <div class="suggest-meta">${CAT[t.cat]?.l.split('/')[0].trim()} · ${fmtMins(t.mins)} · ${t.pri}</div>
+      </div>
+      <button class="add-circle ${onT?'added':''}" onclick="toggleToday('${t.id}',event)">${onT?'−':'+'}</button>
+    </div>`;
+  }).join('');
+}
+
+function renderActiveCard(task, estMins) {
+  if (!task) return '';
+  const elapsed = Date.now() - (state.today.activeStartMs || Date.now());
+  const pct = Math.min((elapsed / (estMins * 60000)) * 100, 100);
+  const remaining = Math.max(0, (estMins * 60000) - elapsed);
+  const overTime = elapsed > estMins * 60000;
+  const col = CAT[task.cat]?.c || '#888';
+  const barClass = pct >= 100 ? 'over' : pct >= 80 ? 'warn' : '';
+  return `<div class="active-card">
+    <div class="active-label">
+      <span>▶ WORKING ON THIS NOW</span>
+      <span style="color:var(--muted);font-size:0.56rem">${CAT[task.cat]?.l || ''}</span>
+    </div>
+    <div class="active-title">${task.title}</div>
+    ${task.note ? `<div class="active-cat">${task.note}</div>` : ''}
+    <div class="timer-big" id="timer-display">${fmtElapsed(elapsed)}</div>
+    <div class="timer-sub" id="timer-sub">${overTime ? '⚠ OVER TIME' : fmtElapsed(remaining) + ' remaining'}</div>
+    <div class="progress-wrap"><div class="progress-bar ${barClass}" id="progress-bar" style="width:${pct}%"></div></div>
+    <button class="btn-done" onclick="completeTask('${task.id}')">✓ DONE</button>
+    <div class="secondary-row">
+      <button class="btn-sec extend" onclick="extendTask(15)">+ 15 MIN</button>
+      <button class="btn-sec extend" onclick="extendTask(30)">+ 30 MIN</button>
+      <button class="btn-sec" onclick="skipTask('${task.id}')">SKIP</button>
+      <button class="btn-sec" onclick="pauseTask('${task.id}')">PAUSE</button>
+    </div>
+  </div>`;
+}
+
+function renderUpNextRow(task, entry, num) {
+  const col = CAT[task.cat]?.c || '#888';
+  return `<div class="up-next-card" style="border-left-color:${col}55">
+    <div class="up-next-head">
+      <span class="up-next-num">${num}</span>
+      <div class="up-next-body">
+        <div class="up-next-title">${task.title}</div>
+        <div class="up-next-tags" style="margin-top:5px">
+          <span class="tag tag-pri-${task.pri}">${task.pri}</span>
+          <span class="tag tag-time">
+            est: <input class="time-input" value="${entry.estimatedMins}"
+              onchange="updateEstimate('${task.id}',this.value)"
+              onclick="event.stopPropagation()" style="width:38px"> min
+          </span>
+        </div>
+      </div>
+      <div class="up-next-actions">
+        ${!state.today.activeId ? `<button class="start-btn" onclick="startTask('${task.id}')">START</button>` : ''}
+        <button class="remove-btn" onclick="removeFromToday('${task.id}')" title="Remove from today">✕</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderStopsSection() {
+  const td = state.today;
+  const storesWithItems = Object.keys(state.supplies).filter(store =>
+    state.supplies[store] && state.supplies[store].some(i => !i.checked)
+  );
+  const mapsStops = td.stops
+    .map(s => STORE_ADDRESSES[s.store])
+    .filter(Boolean);
+  const mapsUrl = mapsStops.length
+    ? `https://www.google.com/maps/dir/${mapsStops.join('/')}`
+    : null;
+
+  let html = `<div class="stops-card" style="margin-top:14px">
+    <div class="stops-header">
+      <span class="stops-title">TODAY'S STOPS</span>
+      ${mapsUrl ? `<a class="maps-link-btn" href="${mapsUrl}" target="_blank">OPEN IN MAPS</a>` : ''}
+    </div>`;
+
+  if (td.stops.length) {
+    td.stops.forEach((stop, i) => {
+      const itemCount = (state.supplies[stop.store] || []).filter(x => !x.checked).length;
+      html += `<div class="stop-row">
+        <div class="stop-check ${stop.done?'done':''}" onclick="toggleStopDone(${i})">${stop.done?'✓':''}</div>
+        <div class="stop-name">${stop.store}</div>
+        ${itemCount ? `<div class="stop-items">${itemCount} item${itemCount!==1?'s':''}</div>` : ''}
+        <button class="stop-remove" onclick="removeStop(${i})">✕</button>
+      </div>`;
+    });
+  } else {
+    html += `<div style="font-family:monospace;font-size:0.65rem;color:var(--muted);padding:6px 0">No stops added yet</div>`;
+  }
+
+  const availableStores = Object.keys(STORE_ADDRESSES).filter(s =>
+    !td.stops.some(x => x.store === s)
+  );
+  html += `<div class="add-stop-row">
+    <select class="stop-select" id="stop-select">
+      <option value="">Add a stop...</option>
+      ${availableStores.map(s => `<option value="${s}">${s}${storesWithItems.includes(s) ? ' (items ready)' : ''}</option>`).join('')}
+    </select>
+    <button class="btn-add-stop" onclick="addStop()">+ ADD</button>
+  </div></div>`;
+
+  return html;
+}
+
+// ─────────────────────────────────────────────
+//  TODAY ACTIONS
+// ─────────────────────────────────────────────
+function startTask(id) {
+  if (state.today.activeId) return;
+  const entry = state.today.tasks.find(t => t.id === id);
+  const task = getTask(id);
+  if (!entry || !task) return;
+  state.today.activeId = id;
+  state.today.activeStartMs = Date.now();
+  scheduleReminders(task.title, entry.estimatedMins);
+  saveState();
+  renderToday();
+  requestNotifIfNeeded();
+}
+
+function completeTask(id) {
+  clearReminderTimeouts();
+  if (!state.done.includes(id)) state.done.push(id);
+  state.today.activeId = null;
+  state.today.activeStartMs = null;
+  saveState();
+  showToast('Done! ' + (getTask(id)?.title.slice(0,30) || ''));
+  renderToday();
+  renderList();
+  // Auto-start next if only one remaining
+  const next = state.today.tasks.find(t => !isDone(t.id) && t.id !== id);
+  if (next) showToast('Up next: ' + (getTask(next.id)?.title.slice(0,28) || ''));
+}
+
+function skipTask(id) {
+  clearReminderTimeouts();
+  state.today.activeId = null;
+  state.today.activeStartMs = null;
+  // Move to end of today's list
+  const idx = state.today.tasks.findIndex(t => t.id === id);
+  if (idx > -1) {
+    const [entry] = state.today.tasks.splice(idx, 1);
+    state.today.tasks.push(entry);
+  }
+  saveState();
+  showToast('Skipped – moved to end of today');
+  renderToday();
+}
+
+function pauseTask(id) {
+  clearReminderTimeouts();
+  state.today.activeId = null;
+  state.today.activeStartMs = null;
+  saveState();
+  showToast('Paused – tap START to resume');
+  renderToday();
+}
+
+function extendTask(mins) {
+  const entry = state.today.tasks.find(t => t.id === state.today.activeId);
+  if (entry) {
+    entry.estimatedMins += mins;
+    clearReminderTimeouts();
+    scheduleReminders(getTask(state.today.activeId)?.title || '', entry.estimatedMins);
+    saveState();
+    showToast('+' + mins + ' min added');
+  }
+}
+
+function toggleToday(id, e) {
+  if (e) e.stopPropagation();
+  if (isOnToday(id)) {
+    removeFromToday(id);
+  } else {
+    addToToday(id);
+  }
+}
+
+function addToToday(id) {
+  if (isOnToday(id)) return;
+  const task = getTask(id);
+  if (!task) return;
+  state.today.tasks.push({id, estimatedMins: task.mins || 30});
+  saveState();
+  showToast('Added to today: ' + task.title.slice(0,28));
+  renderToday();
+  renderList();
+}
+
+function removeFromToday(id) {
+  state.today.tasks = state.today.tasks.filter(t => t.id !== id);
+  if (state.today.activeId === id) {
+    state.today.activeId = null;
+    state.today.activeStartMs = null;
+    clearReminderTimeouts();
+  }
+  saveState();
+  renderToday();
+  renderList();
+}
+
+function updateEstimate(id, val) {
+  const mins = Math.max(1, parseInt(val) || 30);
+  const entry = state.today.tasks.find(t => t.id === id);
+  if (entry) {
+    entry.estimatedMins = mins;
+    if (state.today.activeId === id) {
+      clearReminderTimeouts();
+      scheduleReminders(getTask(id)?.title || '', mins);
+    }
+    saveState();
+  }
+}
+
+function addStop() {
+  const sel = document.getElementById('stop-select');
+  if (!sel || !sel.value) return;
+  state.today.stops.push({store: sel.value, done: false});
+  saveState();
+  renderToday();
+}
+
+function removeStop(idx) {
+  state.today.stops.splice(idx, 1);
+  saveState();
+  renderToday();
+}
+
+function toggleStopDone(idx) {
+  state.today.stops[idx].done = !state.today.stops[idx].done;
+  saveState();
+  renderToday();
+}
+
+// ─────────────────────────────────────────────
+//  TIMER
+// ─────────────────────────────────────────────
+let timerInterval = null;
+
+function startTimerTick() {
+  if (timerInterval) clearInterval(timerInterval);
+  timerInterval = setInterval(tickTimer, 1000);
+}
+
+function tickTimer() {
+  if (!state.today.activeId || !state.today.activeStartMs) return;
+  const elapsed = Date.now() - state.today.activeStartMs;
+  const entry = state.today.tasks.find(t => t.id === state.today.activeId);
+  const estMins = entry ? entry.estimatedMins : 30;
+  const estMs = estMins * 60000;
+  const pct = Math.min((elapsed / estMs) * 100, 100);
+  const overTime = elapsed > estMs;
+  const remaining = Math.max(0, estMs - elapsed);
+
+  const disp = document.getElementById('timer-display');
+  const sub = document.getElementById('timer-sub');
+  const bar = document.getElementById('progress-bar');
+  if (disp) disp.textContent = fmtElapsed(elapsed);
+  if (sub) sub.textContent = overTime ? '⚠ OVER TIME – wrap it up!' : fmtElapsed(remaining) + ' remaining';
+  if (bar) {
+    bar.style.width = pct + '%';
+    bar.className = 'progress-bar' + (pct >= 100 ? ' over' : pct >= 80 ? ' warn' : '');
+  }
+}
+
+// ─────────────────────────────────────────────
+//  NOTIFICATIONS
+// ─────────────────────────────────────────────
+let reminderTimeouts = [];
+
+function clearReminderTimeouts() {
+  reminderTimeouts.forEach(t => clearTimeout(t));
+  reminderTimeouts = [];
+}
+
+function scheduleReminders(taskTitle, estMins) {
+  clearReminderTimeouts();
+  const short = taskTitle.length > 30 ? taskTitle.slice(0,28)+'…' : taskTitle;
+  const warnAt = Math.max(0, (estMins - 5) * 60000);
+  const doneAt = estMins * 60000;
+
+  if (warnAt > 0) {
+    reminderTimeouts.push(setTimeout(() => {
+      fireNotif('Wrapping up in 5 min', short + ' – start finishing up');
+    }, warnAt));
+  }
+  reminderTimeouts.push(setTimeout(() => {
+    fireNotif('Time\'s up!', short + ' – tap DONE or extend');
+  }, doneAt));
+  reminderTimeouts.push(setTimeout(() => {
+    fireNotif('Still on it?', short + ' is 10 min over – needs attention');
+  }, doneAt + 600000));
+}
+
+function fireNotif(title, body) {
+  showToast(title + ': ' + body);
+  if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+    new Notification('BHS Tasks – ' + title, {body, icon: '/static/manifest.json'});
+  }
+}
+
+function requestNotifIfNeeded() {
+  if (typeof Notification === 'undefined') return;
+  if (Notification.permission === 'default') {
+    document.getElementById('notif-bar').classList.add('show');
+  }
+}
+
+function requestNotif() {
+  if (typeof Notification === 'undefined') return;
+  Notification.requestPermission().then(p => {
+    dismissNotifBar();
+    if (p === 'granted') showToast('Reminders enabled');
+  });
+}
+
+function dismissNotifBar() {
+  document.getElementById('notif-bar').classList.remove('show');
+}
+
+// ─────────────────────────────────────────────
+//  LIST TAB
+// ─────────────────────────────────────────────
+let listFilter = 'all';
+
+function renderList() {
+  renderListFilters();
+  renderListBody();
+}
+
+function renderListFilters() {
+  const el = document.getElementById('list-filters');
+  const filters = [
+    {id:'all',   label:'ALL'},
+    {id:'today', label:'TODAY'},
+    {id:'critical',label:'CRITICAL'},
+    {id:'phone', label:'PHONE NOW'},
+    {id:'quick', label:'≤30 MIN'},
+    {id:'done',  label:'DONE'},
+  ];
+  el.innerHTML = filters.map(f =>
+    `<button class="filter-pill ${listFilter===f.id?'on':''}" onclick="setListFilter('${f.id}')">${f.label}</button>`
+  ).join('');
+}
+
+function setListFilter(f) {
+  listFilter = f;
+  renderList();
+}
+
+function renderListBody() {
+  const el = document.getElementById('list-body');
+  let tasks = T.slice();
+
+  if (listFilter === 'today') tasks = tasks.filter(t => isOnToday(t.id));
+  else if (listFilter === 'critical') tasks = tasks.filter(t => t.pri === 'critical' && !isDone(t.id));
+  else if (listFilter === 'phone') tasks = tasks.filter(t => (t.device === 'phone' || t.device === 'both') && !isDone(t.id) && !isBlocked(t));
+  else if (listFilter === 'quick') tasks = tasks.filter(t => t.mins <= 30 && !isDone(t.id) && !isBlocked(t));
+  else if (listFilter === 'done') tasks = tasks.filter(t => isDone(t.id));
+  // 'all' shows everything
+
+  tasks.sort((a, b) => {
+    const da = isDone(a.id) ? 1 : 0, db = isDone(b.id) ? 1 : 0;
+    if (da !== db) return da - db;
+    const ba = isBlocked(a) ? 1 : 0, bb = isBlocked(b) ? 1 : 0;
+    if (ba !== bb) return ba - bb;
+    return (PRI_W[a.pri]||3) - (PRI_W[b.pri]||3);
+  });
+
+  let html = '';
+  let lastCat = null;
+
+  tasks.forEach(t => {
+    const col = CAT[t.cat]?.c || '#888';
+    const done = isDone(t.id);
+    const blocked = isBlocked(t);
+    const onT = isOnToday(t.id);
+
+    if (listFilter === 'all' && t.cat !== lastCat) {
+      const meta = CAT[t.cat];
+      const remaining = tasks.filter(x => x.cat === t.cat && !isDone(x.id)).length;
+      html += `<div class="cat-header" style="color:${col}">
+        ${meta?.l} <div class="cat-line"></div>
+        <span style="font-size:0.55rem;color:var(--muted)">${remaining} left</span>
+      </div>`;
+      lastCat = t.cat;
+    }
+
+    html += `<div class="list-card${done?' is-done':''}" style="border-left-color:${col}${done?'':'99'}">
+      <div class="lc-top">
+        <div class="lc-check" onclick="toggleDone('${t.id}')">${done?'✓':''}</div>
+        <div class="lc-body">
+          <div class="lc-title">${t.title}</div>
+          ${t.note && !done ? `<div class="lc-note">${t.note}</div>` : ''}
+          <div class="lc-tags">
+            <span class="tag tag-pri-${t.pri}">${t.pri}</span>
+            <span class="tag tag-time">${fmtMins(t.mins)}</span>
+            <span class="tag" style="color:${col};border-color:${col}33;background:${col}0d">${CAT[t.cat]?.l.split('/')[0].trim()}</span>
+            ${blocked ? '<span class="blocked-tag">BLOCKED</span>' : ''}
+          </div>
+          <div class="lc-actions">
+            ${!done ? `<button class="today-btn ${onT?'on-today':''}" onclick="toggleToday('${t.id}',event)">${onT?'✓ TODAY':'+ TODAY'}</button>` : ''}
+          </div>
+        </div>
+      </div>
+    </div>`;
+  });
+
+  if (!html) html = `<div style="text-align:center;padding:40px;font-family:monospace;font-size:0.75rem;color:var(--muted)">No tasks match this filter</div>`;
+  el.innerHTML = html;
+}
+
+function toggleDone(id) {
+  if (isDone(id)) {
+    state.done = state.done.filter(x => x !== id);
+  } else {
+    state.done.push(id);
+    removeFromToday(id);
+    if (state.today.activeId === id) {
+      clearReminderTimeouts();
+      state.today.activeId = null;
+      state.today.activeStartMs = null;
+    }
+  }
+  saveState();
+  renderList();
+  renderToday();
+}
+
+// ─────────────────────────────────────────────
+//  SUPPLIES TAB
+// ─────────────────────────────────────────────
+function renderSupplies() {
+  const el = document.getElementById('supplies-body');
+  const stores = Object.keys(state.supplies);
+  el.innerHTML = stores.map(store => {
+    const items = state.supplies[store] || [];
+    const storeColors = {AutoZone:'#fb923c',Amazon:'#60a5fa','Home Depot':'#4ade80',RockAuto:'#f472b6',Other:'#888'};
+    const col = storeColors[store] || '#888';
+    const unchecked = items.filter(i => !i.checked).length;
+    return `<div class="store-block">
+      <div class="store-hdr">
+        <div class="store-hdr-name" style="color:${col}">${store}</div>
+        <div class="store-hdr-right">${unchecked} of ${items.length} remaining</div>
+      </div>
+      <div class="store-items-wrap">
+        ${items.length ? items.map((item, idx) =>
+          `<div class="sup-item ${item.checked?'chk':''}">
+            <div class="sup-cb ${item.checked?'chk':''}" onclick="toggleSupply('${store}',${idx})">${item.checked?'✓':''}</div>
+            <div class="sup-text">${item.text}</div>
+            <button class="sup-del" onclick="deleteSupply('${store}',${idx})">✕</button>
+          </div>`
+        ).join('') : `<div style="font-family:monospace;font-size:0.65rem;color:var(--muted);padding:8px 0">Nothing listed</div>`}
+      </div>
+      <div class="add-sup-form">
+        <input class="sup-input" id="sup-input-${store.replace(/\s/g,'_')}" placeholder="Add item..."
+          onkeydown="if(event.key==='Enter')addSupply('${store}')">
+        <button class="sup-add-btn" onclick="addSupply('${store}')">ADD</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function toggleSupply(store, idx) {
+  state.supplies[store][idx].checked = !state.supplies[store][idx].checked;
+  saveState();
+  renderSupplies();
+}
+
+function deleteSupply(store, idx) {
+  state.supplies[store].splice(idx, 1);
+  saveState();
+  renderSupplies();
+}
+
+function addSupply(store) {
+  const el = document.getElementById('sup-input-' + store.replace(/\s/g,'_'));
+  if (!el || !el.value.trim()) return;
+  if (!state.supplies[store]) state.supplies[store] = [];
+  state.supplies[store].push({text: el.value.trim(), checked: false});
+  el.value = '';
+  saveState();
+  renderSupplies();
+}
+
+// ─────────────────────────────────────────────
+//  PLAN OVERLAY
+// ─────────────────────────────────────────────
+function openPlanOverlay() {
+  const overlay = document.getElementById('plan-overlay');
+  overlay.classList.add('open');
+  renderPlanSheet();
+}
+
+function closePlanOverlay(e) {
+  if (e.target === document.getElementById('plan-overlay')) {
+    document.getElementById('plan-overlay').classList.remove('open');
+  }
+}
+
+function closePlan() {
+  document.getElementById('plan-overlay').classList.remove('open');
+  renderToday();
+}
+
+function renderPlanSheet() {
+  const sheet = document.getElementById('plan-sheet');
+  const suggestions = T
+    .filter(t => !isDone(t.id) && !isBlocked(t))
+    .sort((a,b) => (PRI_W[a.pri]||3) - (PRI_W[b.pri]||3));
+
+  const todayTaskIds = state.today.tasks.map(t => t.id);
+
+  sheet.innerHTML = `
+    <div class="plan-handle"></div>
+    <div class="plan-hdr">
+      PLAN YOUR DAY
+      <button class="plan-close" onclick="closePlan()">✕</button>
+    </div>
+    <div class="sec-label">TAP TO ADD – DRAG TO REORDER</div>
+    ${suggestions.map(t => {
+      const onT = isOnToday(t.id);
+      const col = CAT[t.cat]?.c || '#888';
+      return `<div class="plan-suggest-row" style="border-left:3px solid ${col}55" onclick="toggleToday('${t.id}',event)">
+        <div class="plan-suggest-body">
+          <div class="plan-suggest-title">${t.title}</div>
+          <div class="plan-suggest-meta">${CAT[t.cat]?.l.split('/')[0].trim()} · ${fmtMins(t.mins)} · ${t.pri}</div>
+        </div>
+        <div class="add-circle ${onT?'added':''}">${onT?'−':'+'}</div>
+      </div>`;
+    }).join('')}
+    <button class="plan-confirm" onclick="closePlan()">SET TODAY'S PLAN (${state.today.tasks.length} tasks)</button>
+  `;
+}
+
+// ─────────────────────────────────────────────
+//  TAB SWITCHING
+// ─────────────────────────────────────────────
+let activeTab = 'today';
+
+function switchTab(tab) {
+  activeTab = tab;
+  document.querySelectorAll('.tab-pane').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(el => el.classList.remove('active'));
+  document.getElementById('tab-' + tab).classList.add('active');
+  document.getElementById('nav-' + tab).classList.add('active');
+  if (tab === 'today') renderToday();
+  else if (tab === 'list') renderList();
+  else if (tab === 'supplies') renderSupplies();
+}
+
+// ─────────────────────────────────────────────
+//  TOAST
+// ─────────────────────────────────────────────
+let toastTimer = null;
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+}
+
+// ─────────────────────────────────────────────
+//  HEADER STATS
+// ─────────────────────────────────────────────
+function updateHeader() {
+  const d = new Date();
+  document.getElementById('hdr-date').textContent =
+    d.toLocaleDateString('en-US', {weekday:'short', month:'short', day:'numeric'});
+  const todayLeft = state.today.tasks.filter(t => !isDone(t.id)).length;
+  const totalDone = state.done.length;
+  document.getElementById('hdr-stats').textContent =
+    `${todayLeft} today · ${totalDone} done total`;
+}
+
+// ─────────────────────────────────────────────
+//  RENDER ALL + BOOT
+// ─────────────────────────────────────────────
+function renderAll() {
+  renderToday();
+  renderList();
+  renderSupplies();
+  updateHeader();
+}
+
+// Register service worker for PWA
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/static/sw.js').catch(() => {});
+}
+
+// Boot
+loadState();
+</script>
+</body>
+</html>

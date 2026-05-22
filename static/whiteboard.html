@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Beard's Board</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:#0a0a0a;color:#e8e8e8;font-family:system-ui,sans-serif;padding-bottom:60px;}
+header{background:#111;border-bottom:2px solid #2e2e2e;padding:12px 14px;position:sticky;top:0;z-index:100;display:flex;justify-content:space-between;align-items:center;}
+header h1{font-family:monospace;font-size:1.1rem;letter-spacing:3px;color:#e8a020;}
+#hstats{font-family:monospace;font-size:0.6rem;color:#666;}
+.zone{margin:10px 10px 0;border-radius:6px;padding:11px;}
+.zt{font-family:monospace;font-size:0.65rem;letter-spacing:2px;font-weight:700;margin-bottom:9px;display:flex;justify-content:space-between;align-items:center;}
+.empty{color:#444;font-family:monospace;font-size:0.64rem;padding:6px 0;}
+.card{border-radius:4px;padding:9px 11px;margin-bottom:7px;border-left:4px solid #444;display:flex;gap:9px;align-items:flex-start;}
+.cbody{flex:1;min-width:0;}
+.ctags{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:4px;}
+.tag{font-family:monospace;font-size:0.55rem;padding:1px 5px;border-radius:2px;font-weight:700;text-transform:uppercase;border:1px solid;}
+.ctitle{font-size:0.82rem;font-weight:600;line-height:1.38;margin-bottom:3px;}
+.cneed{font-size:0.65rem;color:#aaa;margin-bottom:3px;}
+.cmeta{display:flex;gap:10px;}
+.ctime{font-size:0.64rem;color:#60a5fa;}
+.ccost{font-size:0.64rem;color:#e8a020;}
+.cacts{display:flex;flex-direction:column;gap:4px;flex-shrink:0;}
+.btn{font-family:monospace;font-size:0.58rem;padding:5px 8px;border-radius:3px;border:1px solid;cursor:pointer;background:transparent;white-space:nowrap;}
+.bg{color:#4ade80;border-color:#4ade8044;background:#4ade8010;}
+.br{color:#f87171;border-color:#f8717144;background:#f8717110;}
+.ba{color:#e8a020;border-color:#e8a02044;background:#e8a02010;}
+.bsm{padding:3px 6px;}
+.bk{background:#0d0d1a;border:1px solid #1e1e3a;border-left:3px solid #3b82f6;border-radius:4px;padding:7px 9px;margin-bottom:6px;}
+.bkt{font-size:0.75rem;font-weight:600;color:#c4c4e0;margin-bottom:2px;}
+.bkn{font-size:0.62rem;color:#6070b0;}
+.slbl{font-family:monospace;font-size:0.59rem;border-bottom:1px solid;padding-bottom:2px;margin-bottom:4px;margin-top:9px;}
+.slbl:first-of-type{margin-top:0;}
+.si{display:flex;justify-content:space-between;align-items:center;padding:2px 0;}
+.sn{font-size:0.7rem;color:#ccc;}
+.sd{background:none;border:none;color:#555;cursor:pointer;font-size:0.75rem;padding:0 3px;}
+.sadd{display:flex;gap:5px;margin-top:9px;flex-wrap:wrap;}
+.sadd select{background:#1a1a1a;border:1px solid #3a2010;color:#e8e8e8;border-radius:3px;padding:4px 6px;font-size:0.68rem;font-family:monospace;}
+.sadd input{background:#1a1a1a;border:1px solid #3a2010;color:#e8e8e8;border-radius:3px;padding:4px 6px;font-size:0.68rem;font-family:monospace;flex:1;min-width:70px;}
+.dw{display:flex;flex-wrap:wrap;gap:5px;}
+.dc{background:#1a1a2a;border:1px solid #2a2a40;border-radius:3px;padding:3px 8px;display:flex;align-items:center;gap:6px;}
+.dl{font-size:0.68rem;color:#666;text-decoration:line-through;}
+.du{background:none;border:none;color:#444;cursor:pointer;font-size:0.7rem;}
+.clr{font-family:monospace;font-size:0.57rem;background:none;border:1px solid #333;color:#555;border-radius:3px;padding:2px 6px;cursor:pointer;}
+#save-dot{width:7px;height:7px;border-radius:50%;background:#4ade80;opacity:0;transition:opacity .3s;display:inline-block;margin-left:6px;}
+</style>
+</head>
+<body>
+<header>
+  <h1>BEARD'S BOARD<span id="save-dot"></span></h1>
+  <span id="hstats"></span>
+</header>
+
+<div class="zone" style="background:#0f1a0f;border:1px solid #1a3a1a;">
+  <div class="zt" style="color:#4ade80;">ON DECK<span id="dc" style="color:#4ade8077;font-weight:400;font-size:0.6rem;"></span></div>
+  <div id="deck"></div>
+</div>
+
+<div class="zone" style="background:#0d0d1a;border:1px solid #1e1e3a;">
+  <div class="zt" style="color:#60a5fa;">BLOCKED</div>
+  <div id="blk"></div>
+</div>
+
+<div class="zone" style="background:#1a100a;border:1px solid #3a2010;">
+  <div class="zt" style="color:#fb923c;">SUPPLY RUN</div>
+  <div id="sup"></div>
+  <div class="sadd">
+    <select id="ss"><option>AutoZone</option><option>Amazon</option><option>Home Depot</option><option>RockAuto</option><option>Other</option></select>
+    <input id="si" placeholder="item..." onkeydown="if(event.key==='Enter')addS()">
+    <button class="btn ba" onclick="addS()">+ ADD</button>
+  </div>
+</div>
+
+<div class="zone" style="background:#0f0f18;border:1px solid #252535;">
+  <div class="zt" style="color:#c084fc;">DONE<span style="display:flex;gap:7px;align-items:center;"><span id="dnc" style="color:#555;font-weight:400;font-size:0.6rem;"></span><button class="clr" onclick="clrDone()">CLEAR</button></span></div>
+  <div id="dn"></div>
+</div>
+
+<div class="zone" style="background:#111;border:1px solid #252525;">
+  <div class="zt" style="color:#888;">AVAILABLE - tap + DECK<span id="avc" style="color:#555;font-weight:400;font-size:0.6rem;"></span></div>
+  <div id="av"></div>
+</div>
+
+<script>
+var CM = {
+  'setup':    {l:'SETUP',     c:'#facc15'},
+  'biz-d':    {l:'BIZ/DIG',   c:'#38bdf8'},
+  'biz-p':    {l:'BIZ/PHY',   c:'#fbbf24'},
+  'art':      {l:'ART/MKT',   c:'#f97316'},
+  'truck-m':  {l:'TRUCK/M',   c:'#4ade80'},
+  'truck-u':  {l:'TRUCK/U',   c:'#a3e635'},
+  'home-r':   {l:'HOME/REP',  c:'#f472b6'},
+  'home-m':   {l:'HOME/MNT',  c:'#fb923c'},
+  'home-i':   {l:'HOME/IMP',  c:'#c084fc'},
+  'personal': {l:'PERSONAL',  c:'#e879f9'}
+};
+var PC = {critical:'#ef4444',high:'#fb923c',medium:'#facc15',low:'#64748b'};
+var PO = {critical:0,high:1,medium:2,low:3};
+var STORES = ['AutoZone','Amazon','Home Depot','RockAuto','Other'];
+
+var TK = [
+  {id:'s1',cat:'setup',pri:'critical',title:'Chrome Tab Groups - finish remaining 4',need:'Follow setup guide step by step.',time:'30min',cost:'',deps:[]},
+  {id:'s2',cat:'setup',pri:'critical',title:'Test Retell SMS - email AT&T gateway',need:'Gmail - send text to yournumber@txt.att.net - did you get a text?',time:'5min',cost:'',deps:[]},
+  {id:'s3',cat:'setup',pri:'critical',title:'Fix Retell to SMS based on test result',need:'Laptop + Retell dashboard.',time:'45min',cost:'',deps:['s2']},
+  {id:'s4',cat:'setup',pri:'critical',title:'Set up Cowork - load SOP skill files',need:'Desktop. Cowork app + skill ZIP folder.',time:'60min',cost:'',deps:['s1']},
+  {id:'s5',cat:'setup',pri:'high',title:'Wire Bill callback to morning routine',need:'Cowork + Retell. Auto-surface missed calls.',time:'45min',cost:'',deps:['s3','s4']},
+  {id:'s6',cat:'setup',pri:'high',title:'Lock in and document daily workflow',need:'Claude or VS Code. Morning + EOD steps.',time:'30min',cost:'',deps:['s1','s4','s5']},
+  {id:'s7',cat:'setup',pri:'high',title:'Add photos to Google My Business',need:'Phone camera + Google Business app.',time:'20min',cost:'',deps:[]},
+  {id:'s8',cat:'setup',pri:'medium',title:'Verify Google Search Console indexing',need:'Laptop. Fix any crawl errors.',time:'15min',cost:'',deps:[]},
+  {id:'bd1',cat:'biz-d',pri:'critical',title:'Get Google Business reviews - ask 3-5 customers',need:'Phone. Text or call right now.',time:'20min',cost:'',deps:[]},
+  {id:'bd2',cat:'biz-d',pri:'critical',title:'Integrate calendar scheduling into Bill',need:'Laptop. Retell platform.',time:'2hr',cost:'',deps:['s4']},
+  {id:'bd3',cat:'biz-d',pri:'high',title:'Add Contact Form + FAQ to website',need:'Laptop. VS Code.',time:'90min',cost:'',deps:[]},
+  {id:'bd4',cat:'biz-d',pri:'high',title:'Connect Analytics to Search Console',need:'Laptop. Google account.',time:'20min',cost:'',deps:[]},
+  {id:'bd5',cat:'biz-d',pri:'high',title:'Cross-advertise FB, Nextdoor, Google Business',need:'Phone. Recent job photos.',time:'30min',cost:'',deps:[]},
+  {id:'bd6',cat:'biz-d',pri:'medium',title:'Write and post one SEO blog post',need:'Phone or laptop.',time:'45min',cost:'',deps:[]},
+  {id:'bd7',cat:'biz-d',pri:'medium',title:'Post before/after job video to Facebook',need:'Phone.',time:'20min',cost:'',deps:[]},
+  {id:'bp1',cat:'biz-p',pri:'high',title:'Order business cards',need:'Phone or laptop. Vistaprint.',time:'15min',cost:'$20-45',deps:[]},
+  {id:'bp2',cat:'biz-p',pri:'high',title:'Order yard signs with logo and phone',need:'Phone or laptop. Signazon.',time:'15min',cost:'$60-120',deps:[]},
+  {id:'bp3',cat:'biz-p',pri:'medium',title:'Order hats and shirts with logo',need:'Phone or laptop. Printify.',time:'20min',cost:'$80-150',deps:[]},
+  {id:'ar1',cat:'art',pri:'high',title:'Call Farmers Market - get booth requirements',need:'Phone.',time:'15min',cost:'',deps:[]},
+  {id:'ar2',cat:'art',pri:'medium',title:'Select and price artwork for market',need:'Go through your pieces.',time:'2hr',cost:'',deps:['ar1']},
+  {id:'ar3',cat:'art',pri:'medium',title:'Set up art booth display system',need:'Easels, grid panels, price tags.',time:'60min',cost:'$30-80',deps:['ar1']},
+  {id:'tm1',cat:'truck-m',pri:'critical',title:'Measure lift height - axle to fender lip',need:'Tape measure. Write it down now.',time:'10min',cost:'',deps:[]},
+  {id:'tm2',cat:'truck-m',pri:'critical',title:'Order correct rear shocks',need:'Lift measurement first. RockAuto.',time:'20min',cost:'$120-240',deps:['tm1']},
+  {id:'tm3',cat:'truck-m',pri:'critical',title:'Replace front struts',need:'Strut assemblies, jack stands, tools.',time:'4hr',cost:'$180-320',deps:[]},
+  {id:'tm4',cat:'truck-m',pri:'critical',title:'Check and replace front ball joints',need:'Jack stands. Do before alignment.',time:'60min',cost:'$60-160',deps:['tm3']},
+  {id:'tm5',cat:'truck-m',pri:'critical',title:'Balance all four tires',need:'Struts done first. Tire shop.',time:'60min',cost:'$60-80',deps:['tm3']},
+  {id:'tm6',cat:'truck-m',pri:'critical',title:'Get 4-wheel alignment',need:'Struts + ball joints + balance all done.',time:'90min',cost:'$80-110',deps:['tm3','tm4','tm5']},
+  {id:'tm7',cat:'truck-m',pri:'high',title:'Inflate tires to 60 PSI',need:'Air compressor. 10-ply 17 inch, max 80 PSI.',time:'10min',cost:'',deps:[]},
+  {id:'tm8',cat:'truck-m',pri:'high',title:'Change oil and filter',need:'5 qts oil, Wix 57356, drain pan, ramps.',time:'45min',cost:'$35-55',deps:[]},
+  {id:'tm9',cat:'truck-m',pri:'high',title:'Fill front differential fluid',need:'75W-90 gear oil, fill plug socket.',time:'20min',cost:'$18-28',deps:[]},
+  {id:'tm10',cat:'truck-m',pri:'high',title:'Check and top off transmission fluid',need:'Toyota WS ATF or 75W-90 GL-4.',time:'20min',cost:'$15-35',deps:[]},
+  {id:'tm11',cat:'truck-m',pri:'high',title:'Check radiator - leaks and coolant level',need:'Flashlight.',time:'15min',cost:'',deps:[]},
+  {id:'tm12',cat:'truck-m',pri:'high',title:'Check CV axles - boots and wiggle test',need:'Jack stands, flashlight.',time:'20min',cost:'',deps:[]},
+  {id:'tm13',cat:'truck-m',pri:'high',title:'Fix blower motor wires and clip',need:'Pigtail repair kit, electrical tape.',time:'45min',cost:'$5-25',deps:[]},
+  {id:'tm14',cat:'truck-m',pri:'medium',title:'Seal windshield bottom - water intrusion',need:'Urethane sealant + cowl foam tape.',time:'30min',cost:'$12-25',deps:[]},
+  {id:'tm15',cat:'truck-m',pri:'medium',title:'Fix wheel well liner - stops tire rub',need:'Push-pin retainer clips.',time:'20min',cost:'$5-10',deps:[]},
+  {id:'tm16',cat:'truck-m',pri:'medium',title:'Reinstall skid plate',need:'M8 or M10 flange bolts.',time:'20min',cost:'$5-20',deps:[]},
+  {id:'tm17',cat:'truck-m',pri:'medium',title:'Get windshield chip repaired',need:'DIY kit or mobile service.',time:'30min',cost:'$10-60',deps:[]},
+  {id:'tu1',cat:'truck-u',pri:'high',title:'Build modular tool storage for truck bed',need:'Plywood, angle iron, hinges, bed liner.',time:'6hr+',cost:'$80-200',deps:[]},
+  {id:'tu2',cat:'truck-u',pri:'medium',title:'Buy seat covers and dash cover',need:'Amazon.',time:'15min',cost:'$55-110',deps:[]},
+  {id:'tu3',cat:'truck-u',pri:'medium',title:'Buy and install fog lights',need:'Amazon or AutoZone.',time:'60min',cost:'$35-80',deps:[]},
+  {id:'hr1',cat:'home-r',pri:'critical',title:'Fix roof leak - house and deck junction',need:'Flashing, sealant, roofing screws.',time:'3hr',cost:'$40-150',deps:[]},
+  {id:'hr2',cat:'home-r',pri:'high',title:'Seal shower and tub wall - silicone caulk',need:'Silicone caulk, caulk tool.',time:'30min',cost:'$8-15',deps:[]},
+  {id:'hr3',cat:'home-r',pri:'high',title:'Re-caulk bathtub window - full perimeter',need:'Silicone caulk.',time:'30min',cost:'$8-15',deps:[]},
+  {id:'hr4',cat:'home-r',pri:'high',title:'Build drip-edge surround for AC unit',need:'Foam board, drip edge, flashing tape.',time:'2hr',cost:'$40-90',deps:[]},
+  {id:'hr5',cat:'home-r',pri:'high',title:'Inspect plumbing under house',need:'Flashlight, crawl space.',time:'60min',cost:'$15-80',deps:[]},
+  {id:'hr6',cat:'home-r',pri:'high',title:'Fix subfloor from underneath',need:'OSB, adhesive, moisture barrier. Plumbing done first.',time:'4hr',cost:'$60-200',deps:['hr5']},
+  {id:'hm1',cat:'home-m',pri:'high',title:'Fill gas cans and mow yard',need:'Gas, mower.',time:'90min',cost:'$20-40',deps:[]},
+  {id:'hm2',cat:'home-m',pri:'high',title:'Shampoo carpets',need:'Solution + machine (rent if needed).',time:'2.5hr',cost:'$0-50',deps:[]},
+  {id:'hm3',cat:'home-m',pri:'medium',title:'Clean out the refrigerator',need:'Trash bags, cleaner.',time:'30min',cost:'',deps:[]},
+  {id:'hm4',cat:'home-m',pri:'medium',title:'Move kitchen items out to the shop',need:'Box or totes.',time:'20min',cost:'',deps:[]},
+  {id:'hm5',cat:'home-m',pri:'medium',title:'Apply wasp powder in exterior cracks',need:'Delta Dust or Drione. Early morning.',time:'20min',cost:'$8-18',deps:[]},
+  {id:'hm6',cat:'home-m',pri:'medium',title:'Spray yard for insects',need:'Permethrin concentrate + sprayer.',time:'30min',cost:'$15-40',deps:[]},
+  {id:'hm7',cat:'home-m',pri:'medium',title:'Build Manitoba horsefly trap',need:'Black ball, bucket, funnel, black paint.',time:'60min',cost:'$15-30',deps:[]},
+  {id:'hm8',cat:'home-m',pri:'medium',title:'Grade driveway and fix runoff',need:'Skid steer.',time:'2hr',cost:'',deps:[]},
+  {id:'hi1',cat:'home-i',pri:'medium',title:'Change out bathroom sink or vanity',need:'Assess existing first.',time:'3hr',cost:'$80-400',deps:[]},
+  {id:'hi2',cat:'home-i',pri:'medium',title:'Paint the living room',need:'Paint, primer, roller, tape.',time:'4hr',cost:'$60-140',deps:[]},
+  {id:'hi3',cat:'home-i',pri:'low',title:'Paint the brown entertainment center',need:'Chalk paint, sandpaper.',time:'2hr',cost:'$20-40',deps:[]},
+  {id:'hi4',cat:'home-i',pri:'low',title:'Get new basketball goal or build backboard',need:'Decide first.',time:'90min',cost:'$30-180',deps:[]},
+  {id:'p1',cat:'personal',pri:'critical',title:'Figure out Easter - plans, food, kids',need:'Phone. Plan this week.',time:'20min',cost:'',deps:[]},
+  {id:'p2',cat:'personal',pri:'critical',title:'Reach Jazzy - birthday April 24th',need:'Phone. Mutual contacts, social media.',time:'20min',cost:'',deps:[]},
+  {id:'p3',cat:'personal',pri:'high',title:'Avinley - picture money and order form',need:'Money and form.',time:'15min',cost:'',deps:[]},
+  {id:'p4',cat:'personal',pri:'high',title:'Pay Monica',need:'Cash or payment method.',time:'5min',cost:'',deps:[]},
+  {id:'p5',cat:'personal',pri:'high',title:'Find yours and Kendra anniversary date',need:'Phone. Texts, photos, FB Memories.',time:'10min',cost:'',deps:[]},
+  {id:'p6',cat:'personal',pri:'medium',title:'Find charger for the drone',need:'Search the house.',time:'15min',cost:'',deps:[]},
+  {id:'p7',cat:'personal',pri:'medium',title:'Order Dell laptop power port part',need:'Look up model DC jack first.',time:'15min',cost:'$8-18',deps:[]}
+];
+
+var DSUP = {};
+DSUP['AutoZone'] = ['Oil filter Wix 57356','5 qts 5W-30 or 0W-20 oil','Drain plug washer','75W-90 gear oil 1qt front diff','Fill plug crush washer x2','ATF Toyota WS or 75W-90 GL-4','Blower motor pigtail repair kit','Electrical tape and heat shrink','Urethane windshield sealant Permatex','Push-pin retainer clips','Delta Dust or Drione wasp powder','Silicone caulk x2','Caulk remover tool','Permethrin concentrate'];
+DSUP['Amazon'] = ['Fog light kit wiring harness 2007 Tacoma','Seat covers front and rear 2007 Tacoma','Dash cover mat','Cowl foam tape strip','Dell DC power jack check model first','Black beach ball horsefly trap','Display easels wire grid panels art booth'];
+DSUP['Home Depot'] = ['Ice and water shield roofing membrane','Roofing screws and flashing','Butyl tape roof sealant','PVC pipe and fittings','ABS cement and primer','3/4 inch OSB or plywood subfloor','Construction adhesive and screws','Moisture barrier vapor sheeting','1.5 inch foam board insulation AC surround','Drip edge metal 10 ft','Aluminum flashing tape','Interior paint 2 gallons','Primer 1 gallon','Roller covers brushes tape','2x4 and plywood truck bed storage','Metal angle iron and carriage bolts','Hinges latches handles','5-gallon bucket and lid horsefly trap'];
+DSUP['RockAuto'] = ['Front strut assemblies x2 loaded 2007 Tacoma','Strut mount hardware kit','Front lower ball joints x2 2007 Tacoma','Rear shocks x2 measure lift height FIRST'];
+DSUP['Other'] = ['4-wheel tire balance local tire shop $60-80','4-wheel alignment local shop $80-110 AFTER struts and balance','250-500 business cards Vistaprint $20-45','5-10 yard signs 18x24 Signazon $60-120','4 custom shirts Printify $40-70','4 embroidered hats Printify $40-80','Carpet machine rental Home Depot if needed'];
+
+// Full server state - preserved so we don't clobber fields set by taskboard (like pinned)
+var FULL_STATE = {done:[], deck:[], pinned:null, supplies: JSON.parse(JSON.stringify(DSUP))};
+var ST = {deck:[], done:[], sup: JSON.parse(JSON.stringify(DSUP))};
+
+function fromServer(d) {
+  if (d && typeof d === 'object') {
+    FULL_STATE = d;
+    ST.done = d.done || [];
+    ST.deck = d.deck || [];
+    // Use server supplies if they exist, else keep the default list
+    if (d.supplies && typeof d.supplies === 'object') {
+      ST.sup = d.supplies;
+    }
+  }
+}
+
+function sv() {
+  FULL_STATE.done = ST.done;
+  FULL_STATE.deck = ST.deck;
+  FULL_STATE.supplies = ST.sup;
+  fetch('/api/state', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(FULL_STATE)
+  }).then(function() {
+    var dot = document.getElementById('save-dot');
+    dot.style.opacity = '1';
+    setTimeout(function(){ dot.style.opacity = '0'; }, 900);
+  }).catch(function(){});
+}
+
+function loadState() {
+  fetch('/api/state')
+    .then(function(r){ return r.json(); })
+    .then(function(d){ fromServer(d); renderSup(); render(); })
+    .catch(function(){ renderSup(); render(); });
+}
+
+function inD(id) { return ST.deck.indexOf(id) >= 0; }
+function isDn(id) { return ST.done.indexOf(id) >= 0; }
+function isAct(id) { return inD(id) || isDn(id); }
+function isBlk(t) {
+  if (!t.deps || !t.deps.length) return false;
+  for (var i = 0; i < t.deps.length; i++) { if (!isDn(t.deps[i])) return true; }
+  return false;
+}
+function getT(id) {
+  for (var i = 0; i < TK.length; i++) { if (TK[i].id === id) return TK[i]; }
+  return null;
+}
+function addDeck(id) { if (ST.deck.length >= 5 || inD(id)) return; ST.deck.push(id); sv(); render(); }
+function mkDone(id) { ST.deck = ST.deck.filter(function(x){return x!==id;}); if (!isDn(id)) ST.done.push(id); sv(); render(); }
+function rmDeck(id) { ST.deck = ST.deck.filter(function(x){return x!==id;}); sv(); render(); }
+function undoDn(id) { ST.done = ST.done.filter(function(x){return x!==id;}); sv(); render(); }
+function clrDone() { ST.done = []; sv(); render(); }
+function addS() {
+  var store = document.getElementById('ss').value;
+  var item = document.getElementById('si').value.trim();
+  if (!item) return;
+  if (!ST.sup[store]) ST.sup[store] = [];
+  ST.sup[store].push(item);
+  document.getElementById('si').value = '';
+  sv(); renderSup();
+}
+function delS(store, idx) { ST.sup[store].splice(idx, 1); sv(); renderSup(); }
+
+function cardH(t, acts) {
+  var col = CM[t.cat] ? CM[t.cat].c : '#888';
+  var lbl = CM[t.cat] ? CM[t.cat].l : t.cat;
+  var pc = PC[t.pri] || '#888';
+  return '<div class="card" style="background:' + col + '09;border-left-color:' + pc + ';">' +
+    '<div class="cbody">' +
+    '<div class="ctags">' +
+    '<span class="tag" style="background:' + col + '18;color:' + col + ';border-color:' + col + '33">' + lbl + '</span>' +
+    '<span class="tag" style="background:' + pc + '14;color:' + pc + ';border-color:' + pc + '30">' + t.pri + '</span>' +
+    '</div>' +
+    '<div class="ctitle">' + t.title + '</div>' +
+    (t.need ? '<div class="cneed">' + t.need + '</div>' : '') +
+    '<div class="cmeta">' +
+    '<span class="ctime">Time: ' + t.time + '</span>' +
+    (t.cost ? '<span class="ccost">Cost: ' + t.cost + '</span>' : '') +
+    '</div></div>' +
+    '<div class="cacts">' + acts + '</div></div>';
+}
+
+function renderDeck() {
+  var el = document.getElementById('deck');
+  document.getElementById('dc').textContent = ST.deck.length + '/5 slots';
+  if (!ST.deck.length) { el.innerHTML = '<div class="empty">Pull tasks from the list below</div>'; return; }
+  var h = '';
+  for (var i = 0; i < ST.deck.length; i++) {
+    var t = getT(ST.deck[i]);
+    if (!t) continue;
+    h += cardH(t, '<button class="btn bg" onclick="mkDone(\'' + t.id + '\')">DONE</button><button class="btn br bsm" onclick="rmDeck(\'' + t.id + '\')">X</button>');
+  }
+  el.innerHTML = h;
+}
+
+function renderBlk() {
+  var el = document.getElementById('blk');
+  var bl = [];
+  for (var i = 0; i < TK.length; i++) { if (!isAct(TK[i].id) && isBlk(TK[i])) bl.push(TK[i]); }
+  if (!bl.length) { el.innerHTML = '<div class="empty">Nothing blocked right now</div>'; return; }
+  var h = '';
+  for (var i = 0; i < bl.length; i++) {
+    var t = bl[i];
+    var deps = [];
+    for (var j = 0; j < t.deps.length; j++) {
+      if (!isDn(t.deps[j])) { var dt = getT(t.deps[j]); deps.push(dt ? dt.title : t.deps[j]); }
+    }
+    h += '<div class="bk"><div class="bkt">' + t.title + '</div><div class="bkn">Needs: ' + deps.join(' + ') + '</div></div>';
+  }
+  el.innerHTML = h;
+}
+
+function renderSup() {
+  var el = document.getElementById('sup');
+  var sc = {AutoZone:'#fb923c',Amazon:'#60a5fa','Home Depot':'#4ade80',RockAuto:'#f472b6',Other:'#888'};
+  var h = '';
+  for (var i = 0; i < STORES.length; i++) {
+    var store = STORES[i];
+    var items = ST.sup[store] || [];
+    var c = sc[store] || '#888';
+    h += '<div class="slbl" style="color:' + c + '88;border-color:' + c + '22">' + store + '</div>';
+    if (!items.length) { h += '<div style="font-size:0.62rem;color:#444;font-style:italic;padding-bottom:3px">nothing yet</div>'; }
+    for (var j = 0; j < items.length; j++) {
+      h += '<div class="si"><span class="sn">- ' + items[j] + '</span><button class="sd" onclick="delS(\'' + store + '\',' + j + ')">x</button></div>';
+    }
+  }
+  el.innerHTML = h;
+}
+
+function renderDone() {
+  var el = document.getElementById('dn');
+  document.getElementById('dnc').textContent = ST.done.length + ' tasks';
+  if (!ST.done.length) { el.innerHTML = '<div class="empty">Nothing done yet - go get one</div>'; return; }
+  var h = '<div class="dw">';
+  for (var i = 0; i < ST.done.length; i++) {
+    var id = ST.done[i];
+    var t = getT(id);
+    if (!t) continue;
+    h += '<div class="dc"><span style="color:#4ade80">Done</span><span class="dl">' + t.title + '</span><button class="du" onclick="undoDn(\'' + id + '\')">undo</button></div>';
+  }
+  h += '</div>';
+  el.innerHTML = h;
+}
+
+function renderAvail() {
+  var avail = [];
+  for (var i = 0; i < TK.length; i++) { if (!isAct(TK[i].id) && !isBlk(TK[i])) avail.push(TK[i]); }
+  avail.sort(function(a,b){ return (PO[a.pri]||3) - (PO[b.pri]||3); });
+  document.getElementById('avc').textContent = avail.length + ' ready';
+  var el = document.getElementById('av');
+  var full = ST.deck.length >= 5;
+  if (!avail.length) { el.innerHTML = '<div class="empty" style="text-align:center;padding:18px">All tasks on deck or done!</div>'; return; }
+  var h = '';
+  for (var i = 0; i < avail.length; i++) {
+    var t = avail[i];
+    var btn = full
+      ? '<button class="btn ba bsm" disabled style="opacity:0.3">FULL</button>'
+      : '<button class="btn ba bsm" onclick="addDeck(\'' + t.id + '\')">+ DECK</button>';
+    h += cardH(t, btn);
+  }
+  el.innerHTML = h;
+}
+
+function renderStats() {
+  document.getElementById('hstats').textContent = ST.done.length + ' done - ' + ST.deck.length + '/5 on deck';
+}
+
+function render() { renderDeck(); renderBlk(); renderDone(); renderAvail(); renderStats(); }
+
+// Boot: load from server
+loadState();
+</script>
+</body>
+</html>

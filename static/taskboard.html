@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BHS Master Task Board</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap');
+:root{
+  --bg:#0a0a0a;--surface:#1e1e1e;--border:#2e2e2e;--accent:#e8a020;--text:#e8e8e8;--muted:#666;--muted2:#999;
+  --c-biz-d:#38bdf8;--c-biz-p:#fbbf24;--c-art:#f97316;
+  --c-truck-m:#4ade80;--c-truck-u:#a3e635;
+  --c-home-r:#f472b6;--c-home-m:#fb923c;--c-home-i:#c084fc;
+  --c-personal:#e879f9;--c-setup:#facc15;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:var(--bg);color:var(--text);font-family:'IBM Plex Sans',sans-serif;min-height:100vh;}
+header{background:#111;border-bottom:2px solid var(--border);padding:14px 22px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:200;gap:10px;flex-wrap:wrap;}
+header h1{font-family:'Bebas Neue',sans-serif;font-size:1.8rem;letter-spacing:3px;color:var(--accent);}
+.hright{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+#prog{font-family:'IBM Plex Mono',monospace;font-size:0.65rem;color:var(--muted2);}
+#tcost{font-family:'IBM Plex Mono',monospace;font-size:0.65rem;background:rgba(232,160,32,0.1);border:1px solid rgba(232,160,32,0.25);color:var(--accent);padding:3px 9px;border-radius:3px;}
+.vtabs{display:flex;background:#0d0d0d;border-bottom:1px solid var(--border);padding:0 18px;overflow-x:auto;}
+.tab{font-family:'IBM Plex Mono',monospace;font-size:0.64rem;letter-spacing:1px;padding:9px 13px;cursor:pointer;color:var(--muted);border-bottom:2px solid transparent;transition:all .15s;white-space:nowrap;}
+.tab:hover{color:var(--text);}
+.tab.active{color:var(--accent);border-bottom-color:var(--accent);}
+.controls{display:flex;gap:6px;padding:10px 18px;flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--border);background:#111;}
+.fb{padding:4px 11px;border-radius:3px;border:1px solid var(--border);background:transparent;color:var(--muted);font-family:'IBM Plex Mono',monospace;font-size:0.62rem;cursor:pointer;transition:all .15s;}
+.fb:hover{border-color:#444;color:var(--text);}
+.fb.active-filter{opacity:1!important;}
+.sep{width:1px;height:18px;background:var(--border);flex-shrink:0;}
+.ss{background:#1a1a1a;border:1px solid var(--border);color:var(--muted2);font-family:'IBM Plex Mono',monospace;font-size:0.64rem;padding:4px 8px;border-radius:3px;cursor:pointer;outline:none;}
+.sbar{display:flex;gap:14px;padding:7px 18px;background:#0d0d0d;border-bottom:1px solid var(--border);font-family:'IBM Plex Mono',monospace;font-size:0.63rem;flex-wrap:wrap;align-items:center;}
+.st{display:flex;align-items:center;gap:4px;white-space:nowrap;}
+.sd{width:6px;height:6px;border-radius:50%;flex-shrink:0;}
+.board{padding:16px 18px;display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:9px;}
+.sh{grid-column:1/-1;display:flex;align-items:center;gap:9px;padding:3px 0 1px;margin-top:12px;}
+.sh:first-child{margin-top:0;}
+.sh h2{font-family:'Bebas Neue',sans-serif;font-size:1.15rem;letter-spacing:2px;}
+.sl{flex:1;height:1px;background:var(--border);}
+.sc{font-family:'IBM Plex Mono',monospace;font-size:0.59rem;color:var(--muted);background:var(--surface);padding:2px 6px;border:1px solid var(--border);border-radius:2px;}
+.scost{font-family:'IBM Plex Mono',monospace;font-size:0.59rem;color:var(--accent);background:rgba(232,160,32,0.07);padding:2px 6px;border:1px solid rgba(232,160,32,0.16);border-radius:2px;}
+.card{background:var(--surface);border:1px solid var(--border);border-left:4px solid #333;border-radius:5px;padding:12px 13px 10px;display:flex;gap:10px;align-items:flex-start;transition:border-color .15s,transform .12s,box-shadow .15s;position:relative;}
+.card:hover{transform:translateY(-1px);box-shadow:0 4px 16px rgba(0,0,0,.4);}
+.card.done{opacity:.22;}
+.card.done .ctitle{text-decoration:line-through;color:var(--muted);}
+.card.pinned{box-shadow:0 0 0 2px var(--accent),0 4px 20px rgba(232,160,32,.2);}
+.card.pinned::before{content:'★ LAST WORKED ON';position:absolute;top:-10px;left:12px;font-family:'IBM Plex Mono',monospace;font-size:0.55rem;color:var(--accent);background:var(--bg);padding:0 6px;letter-spacing:1px;}
+.pri-critical{border-left-color:#ef4444!important;}
+.pri-high{border-left-color:#fb923c!important;}
+.pri-medium{border-left-color:#ca8a04!important;}
+.pri-low{border-left-color:#334155!important;}
+.chk{width:16px;height:16px;border:2px solid var(--border);border-radius:3px;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:all .15s;flex-shrink:0;margin-top:2px;}
+.card:hover .chk{border-color:var(--accent);}
+.card.done .chk{background:var(--accent);border-color:var(--accent);}
+.cm{display:none;width:8px;height:8px;}
+.card.done .cm{display:block;fill:#000;}
+.cbody{flex:1;min-width:0;}
+.ctitle{font-size:0.85rem;font-weight:600;line-height:1.42;color:var(--text);margin-bottom:5px;}
+.cnote{font-size:0.7rem;color:var(--muted2);margin-top:4px;line-height:1.48;font-style:italic;padding-top:4px;border-top:1px solid #272727;}
+.cmeta{display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-top:6px;}
+.tag{font-family:'IBM Plex Mono',monospace;font-size:0.58rem;padding:2px 6px;border-radius:2px;font-weight:700;text-transform:uppercase;letter-spacing:.3px;border:1px solid;}
+.pri{font-family:'IBM Plex Mono',monospace;font-size:0.58rem;padding:2px 6px;border-radius:2px;text-transform:uppercase;font-weight:700;letter-spacing:.3px;border:1px solid;}
+.pri-tag-critical{background:rgba(239,68,68,.1);color:#f87171;border-color:rgba(239,68,68,.22);}
+.pri-tag-high{background:rgba(251,146,60,.1);color:#fb923c;border-color:rgba(251,146,60,.22);}
+.pri-tag-medium{background:rgba(234,179,8,.09);color:#facc15;border-color:rgba(234,179,8,.18);}
+.pri-tag-low{background:rgba(100,116,139,.09);color:#94a3b8;border-color:rgba(100,116,139,.16);}
+.time-badge{font-family:'IBM Plex Mono',monospace;font-size:0.58rem;padding:2px 6px;border-radius:2px;background:rgba(56,189,248,.08);color:#60a5fa;border:1px solid rgba(56,189,248,.16);}
+.cost-badge{font-family:'IBM Plex Mono',monospace;font-size:0.58rem;padding:2px 6px;border-radius:2px;background:rgba(232,160,32,.08);color:var(--accent);border:1px solid rgba(232,160,32,.16);cursor:pointer;}
+.cost-badge:hover{background:rgba(232,160,32,.18);}
+.dep-badge{font-family:'IBM Plex Mono',monospace;font-size:0.56rem;padding:2px 5px;border-radius:2px;background:rgba(59,130,246,.08);color:#60a5fa;border:1px solid rgba(59,130,246,.16);}
+.pin-btn{font-family:'IBM Plex Mono',monospace;font-size:0.55rem;padding:2px 6px;border-radius:2px;background:transparent;border:1px solid #333;color:#555;cursor:pointer;transition:all .15s;margin-left:auto;}
+.pin-btn:hover{border-color:var(--accent);color:var(--accent);}
+.card.pinned .pin-btn{border-color:var(--accent);color:var(--accent);}
+.deck-btn{font-family:'IBM Plex Mono',monospace;font-size:0.55rem;padding:2px 6px;border-radius:2px;background:transparent;border:1px solid #333;color:#555;cursor:pointer;transition:all .15s;}
+.deck-btn:hover{border-color:#4ade80;color:#4ade80;}
+.deck-btn.on-deck{border-color:#4ade80;color:#4ade80;}
+.drawer{display:none;margin-top:9px;border-top:1px solid #272727;padding-top:9px;}
+.drawer.open{display:block;}
+.dt{font-family:'IBM Plex Mono',monospace;font-size:0.6rem;color:var(--muted2);margin-bottom:5px;text-transform:uppercase;letter-spacing:.5px;}
+.pr-row{display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid #1e1e1e;gap:8px;}
+.pr-row:last-child{border-bottom:none;}
+.pn{font-size:0.72rem;color:var(--text);flex:1;line-height:1.38;}
+.pc{font-family:'IBM Plex Mono',monospace;font-size:0.67rem;color:var(--accent);white-space:nowrap;}
+.pw{font-size:0.62rem;color:var(--muted);white-space:nowrap;}
+.device-badge{font-family:'IBM Plex Mono',monospace;font-size:0.56rem;padding:2px 5px;border-radius:2px;border:1px solid;}
+.dev-phone{background:rgba(74,222,128,.07);color:#4ade80;border-color:rgba(74,222,128,.18);}
+.dev-laptop{background:rgba(192,132,252,.07);color:#c084fc;border-color:rgba(192,132,252,.18);}
+.dev-both{background:rgba(250,204,21,.07);color:#facc15;border-color:rgba(250,204,21,.18);}
+.empty{grid-column:1/-1;text-align:center;padding:60px;color:var(--muted);font-family:'IBM Plex Mono',monospace;font-size:0.75rem;}
+#save-indicator{font-family:'IBM Plex Mono',monospace;font-size:0.6rem;color:#4ade80;opacity:0;transition:opacity .3s;}
+@media(max-width:680px){.board{grid-template-columns:1fr;padding:12px;}header{padding:12px 14px;}header h1{font-size:1.5rem;}.controls,.sbar{padding:8px 14px;}.vtabs{padding:0 14px;}}
+</style>
+</head>
+<body>
+<header>
+  <h1>BHS MASTER TASK BOARD</h1>
+  <div class="hright">
+    <span id="save-indicator">SAVED</span>
+    <span id="tcost">$0 pending</span>
+    <span id="prog">0/0 done</span>
+  </div>
+</header>
+<div class="vtabs">
+  <div class="tab active" onclick="setView('cat')">BY CATEGORY</div>
+  <div class="tab" onclick="setView('time')">BY TIME AVAILABLE</div>
+  <div class="tab" onclick="setView('device')">PHONE vs LAPTOP</div>
+  <div class="tab" onclick="setView('pri')">PRIORITY</div>
+</div>
+<div class="controls" id="controls"></div>
+<div class="sbar" id="sbar"></div>
+<div class="board" id="board"></div>
+
+<script>
+const T=[
+  {id:'s1',cat:'setup',pri:'critical',title:'Chrome Tab Groups - finish remaining 4 groups',note:'Already built 2. Continue from where you left off in the setup guide. Sequence: Command Center > Monitoring > Local App > Delegation.',mins:30,device:'laptop',deps:[]},
+  {id:'s2',cat:'setup',pri:'critical',title:'Test Retell SMS - send plain email to AT&T gateway first',note:'Open Gmail. Send any text to yournumber@txt.att.net. If you get a text, gateway works and problem is on Retell webhook side. If not, carrier/gateway is the issue. 2-minute test.',mins:5,device:'phone',deps:[]},
+  {id:'s3',cat:'setup',pri:'critical',title:'Fix Retell - SMS notification based on test result',note:'After s2 test: if gateway works, fix Retell webhook config. If gateway fails, switch to Twilio SMS. Either way, goal is getting Bill summaries texted to your phone.',mins:45,device:'laptop',deps:['s2']},
+  {id:'s4',cat:'setup',pri:'critical',title:'Set up Cowork - load SOP skill files as context',note:'Open Cowork on desktop. Point it at the folder with your 5 skill ZIP files. Give it the BHS brand + job scoping files as standing context. This is what lets it wear the hats.',mins:60,device:'laptop',deps:['s1']},
+  {id:'s5',cat:'setup',pri:'high',title:'Wire Bill Callback Dashboard to morning routine',note:'Cowork or manual: each morning, fetch Retell inbound calls from last 24hrs and surface the list. Goal is zero manual navigation - just a list on your phone when you wake up.',mins:45,device:'laptop',deps:['s3','s4']},
+  {id:'s6',cat:'setup',pri:'high',title:'Lock in and document your daily workflow sequence',note:'With Claude: write out morning and EOD steps now that tab groups + Bill + Cowork are running. 10 steps max each. Build it into the OPS CENTER dashboard.',mins:30,device:'laptop',deps:['s1','s4','s5']},
+  {id:'s7',cat:'setup',pri:'high',title:'Add photos to Google My Business profile',note:'GMB is updated but no extra photos. Add at least 5 job photos. Boosts clicks and trust.',mins:20,device:'phone',deps:[]},
+  {id:'s8',cat:'setup',pri:'medium',title:'Verify Google Search Console - check for indexing errors',note:'Sitemap was submitted. Log in and confirm pages are indexed. Fix any crawl errors.',mins:15,device:'laptop',deps:[]},
+  {id:'bd1',cat:'biz-d',pri:'critical',title:'Get Google Business reviews - ask 3-5 recent customers',note:'Highest ROI marketing action. Text or call right now. One review changes your local ranking.',mins:20,device:'phone',deps:[]},
+  {id:'bd2',cat:'biz-d',pri:'critical',title:'Integrate calendar scheduling into Bill (Retell)',note:'Bill needs to book jobs without you. Add calendar node in Retell platform.',mins:120,device:'laptop',deps:['s4']},
+  {id:'bd3',cat:'biz-d',pri:'high',title:'Add Contact Form + FAQ page to beardsservices.com',note:'Captures leads 24/7. Build in VS Code.',mins:90,device:'laptop',deps:[]},
+  {id:'bd4',cat:'biz-d',pri:'high',title:'Connect Google Analytics to Search Console',note:'Already partially set up. Finish the link so you see traffic + search data together.',mins:20,device:'laptop',deps:[]},
+  {id:'bd5',cat:'biz-d',pri:'high',title:'Cross-advertise across FB, Nextdoor, Google Business',note:'Consistent NAP. Add job photos to Google Business.',mins:30,device:'phone',deps:[]},
+  {id:'bd6',cat:'biz-d',pri:'medium',title:'Write and post one SEO blog post on beardsservices.com',note:'Document a recent job with photos. 300-500 words. One per month minimum.',mins:45,device:'laptop',deps:[]},
+  {id:'bd7',cat:'biz-d',pri:'medium',title:'Post before/after job video to Facebook',note:'Phone footage fine. Short - 30 to 60 seconds. Caption with services + location.',mins:20,device:'phone',deps:[]},
+  {id:'bd8',cat:'biz-d',pri:'medium',title:'Set up Google Ads - call-only local campaign',note:'$5-10/day. Do AFTER Analytics is confirmed working.',mins:60,device:'laptop',deps:['bd4'],cl:150,ch:300},
+  {id:'bd9',cat:'biz-d',pri:'medium',title:'Set up Houzz or Angi contractor profile',note:'Free listing. Good for remodel and handyman traffic.',mins:30,device:'laptop',deps:[]},
+  {id:'bp1',cat:'biz-p',pri:'high',title:'Order business cards',mins:15,device:'both',cl:20,ch:45,parts:[{n:'250-500 cards - Vistaprint/GotPrint',l:20,hi:45,w:'vistaprint.com'}]},
+  {id:'bp2',cat:'biz-p',pri:'high',title:'Order yard signs with logo + phone number',note:'Leave at job sites. Best passive local advertising.',mins:15,device:'both',cl:60,ch:120,parts:[{n:'5-10 coroplast signs 18"x24"',l:60,hi:120,w:'vistaprint / signazon'}]},
+  {id:'bp3',cat:'biz-p',pri:'medium',title:"Order hats & shirts with Beard's logo",note:'Printify - print on demand, no inventory.',mins:20,device:'both',cl:80,ch:150,parts:[{n:'4 custom printed shirts',l:40,hi:70,w:'printify.com'},{n:'4 embroidered hats',l:40,hi:80,w:'printify.com / 4imprint'}]},
+  {id:'ar1',cat:'art',pri:'high',title:'Call Mountain Home Farmers Market - get requirements',note:'Ask about booth fees, application, dates, setup rules.',mins:15,device:'phone',deps:[]},
+  {id:'ar2',cat:'art',pri:'medium',title:'Select and price artwork for market booth',note:'Pull from 400+ pieces. Mat, price, organize by style.',mins:120,device:'both',deps:['ar1']},
+  {id:'ar3',cat:'art',pri:'medium',title:'Set up art booth display system',note:'Easels, wire grid panels, price tags, bags, receipt book.',mins:60,device:'both',deps:['ar1'],cl:30,ch:80,parts:[{n:'Display easels / wire grid panels',l:20,hi:40,w:'Amazon / Dollar Tree'},{n:'Price tags, bags, receipt book',l:10,hi:15,w:'Dollar Tree / Walmart'}]},
+  {id:'tm1',cat:'truck-m',pri:'critical',title:'Measure lift height - center of axle to fender lip',note:'Write it down immediately. This determines correct shock length before ordering.',mins:10,device:'phone',deps:[]},
+  {id:'tm2',cat:'truck-m',pri:'critical',title:'Order correct rear shocks',note:'Use lift measurement. Bilstein/Rancho/KYB. Verify extended length matches lift.',mins:20,device:'laptop',deps:['tm1'],cl:120,ch:240,parts:[{n:'Rear shocks x2 - RockAuto or Amazon',l:120,hi:240,w:'rockauto.com'}]},
+  {id:'tm3',cat:'truck-m',pri:'critical',title:'Replace front struts',note:'Safety critical. Do before alignment.',mins:240,device:'both',cl:180,ch:320,parts:[{n:'Front strut assemblies x2 loaded - RockAuto',l:140,hi:260,w:'rockauto.com'},{n:'Strut mount hardware kit',l:15,hi:30,w:'rockauto.com'}]},
+  {id:'tm4',cat:'truck-m',pri:'critical',title:'Check & replace front lower ball joints if worn',note:'Inspect before alignment - worn joints throw it immediately.',mins:60,device:'both',deps:['tm3'],cl:60,ch:160,parts:[{n:'Front lower ball joints x2 - RockAuto',l:40,hi:120,w:'rockauto.com'}]},
+  {id:'tm5',cat:'truck-m',pri:'critical',title:'Balance all four tires',note:'Do AFTER struts and shocks installed.',mins:60,device:'both',deps:['tm3'],cl:60,ch:80,parts:[{n:'4-wheel balance - local tire shop',l:60,hi:80,w:'local'}]},
+  {id:'tm6',cat:'truck-m',pri:'critical',title:'Get 4-wheel alignment',note:'Do AFTER struts, ball joints, and tires balanced.',mins:90,device:'both',deps:['tm3','tm4','tm5'],cl:80,ch:110,parts:[{n:'Alignment - local shop',l:80,hi:110,w:'local'}]},
+  {id:'tm7',cat:'truck-m',pri:'high',title:'Inflate all tires to 60 PSI',note:'10-ply aftermarket on 17" wheels. Max 80 PSI per sidewall. ~64 PSI is ideal sweet spot.',mins:10,device:'both',deps:[]},
+  {id:'tm8',cat:'truck-m',pri:'high',title:'Change oil & filter',mins:45,device:'both',cl:35,ch:55,parts:[{n:'5 qts 5W-30 or 0W-20',l:22,hi:32,w:'AutoZone / Walmart'},{n:'Wix 57356 oil filter',l:8,hi:12,w:'AutoZone'},{n:'Drain plug washer',l:1,hi:3,w:'AutoZone'}]},
+  {id:'tm9',cat:'truck-m',pri:'high',title:'Fill front differential fluid',mins:20,device:'both',cl:18,ch:28,parts:[{n:'75W-90 gear oil ~1 qt',l:12,hi:20,w:'AutoZone'},{n:'Fill plug crush washer',l:2,hi:4,w:'AutoZone'}]},
+  {id:'tm10',cat:'truck-m',pri:'high',title:'Check & top off transmission fluid',note:'Auto: Toyota WS ATF. Manual: 75W-90 GL-4.',mins:20,device:'both',cl:15,ch:35,parts:[{n:'ATF Toyota WS or 75W-90 GL-4',l:12,hi:28,w:'Toyota dealer / AutoZone'}]},
+  {id:'tm11',cat:'truck-m',pri:'high',title:'Check radiator - inspect for leaks, check coolant',note:'Look for seepage at seams and hose connections.',mins:15,device:'both',cl:0,ch:20},
+  {id:'tm12',cat:'truck-m',pri:'high',title:'Check both front CV axles - inspect boots',note:'Look for torn boots, grease sling. Wiggle test for play.',mins:20,device:'both',deps:[]},
+  {id:'tm13',cat:'truck-m',pri:'high',title:'Check hub assemblies both sides',note:'Spin each wheel, feel for grinding or wobble.',mins:15,device:'both',deps:[]},
+  {id:'tm14',cat:'truck-m',pri:'high',title:'Fix blower motor wires & connector clip',note:'Check near firewall. Likely corroded ground or broken clip.',mins:45,device:'both',cl:5,ch:25,parts:[{n:'Blower motor pigtail repair kit',l:5,hi:15,w:'AutoZone / Amazon'},{n:'Electrical tape / heat shrink',l:3,hi:8,w:'AutoZone'}]},
+  {id:'tm15',cat:'truck-m',pri:'medium',title:'Seal windshield bottom - water into blower area',note:'Cowl seal. Urethane sealant + foam tape.',mins:30,device:'both',cl:12,ch:25,parts:[{n:'Urethane windshield sealant (Permatex)',l:10,hi:18,w:'AutoZone'},{n:'Cowl foam tape strip',l:5,hi:10,w:'Amazon'}]},
+  {id:'tm16',cat:'truck-m',pri:'medium',title:'Fix wheel well liner - stops tire rubbing on turn',note:'Likely loose fender liner - retainer clips or trim.',mins:20,device:'both',cl:0,ch:10,parts:[{n:'Push-pin retainer clips',l:5,hi:10,w:'AutoZone'}]},
+  {id:'tm17',cat:'truck-m',pri:'medium',title:'Reinstall skid plate / belly pan',note:'Get correct bolts if missing.',mins:20,device:'both',cl:5,ch:20,parts:[{n:'M8 or M10 flange bolts (pack)',l:5,hi:12,w:'AutoZone / hardware'}]},
+  {id:'tm18',cat:'truck-m',pri:'medium',title:'Get windshield chip repaired',mins:30,device:'both',cl:10,ch:60,parts:[{n:'DIY chip kit (Permatex) or mobile service',l:10,hi:60,w:'AutoZone / local'}]},
+  {id:'tm19',cat:'truck-m',pri:'medium',title:'Compile full front-end suspension & leaf spring parts list',note:'Inspect everything, price it out, build a phased replacement plan.',mins:45,device:'laptop',deps:[]},
+  {id:'tu1',cat:'truck-u',pri:'high',title:'Build modular tool storage system for truck bed',note:'Trade-specific modules. Hitch-mounted ladder extender. Designs in progress.',mins:360,device:'both',cl:80,ch:200,parts:[{n:'2x4 / 3/4" plywood framing',l:30,hi:60,w:"Home Depot"},{n:'Metal angle iron + carriage bolts',l:20,hi:40,w:'hardware store'},{n:'Hinges, latches, handles',l:15,hi:35,w:'hardware store'},{n:'Weather seal / rubber edging',l:10,hi:20,w:'hardware store'},{n:'Bed liner spray',l:10,hi:25,w:'AutoZone'}]},
+  {id:'tu2',cat:'truck-u',pri:'medium',title:'Buy seat covers + dash cover',mins:15,device:'both',cl:55,ch:110,parts:[{n:'Seat covers front+rear - 2007 Tacoma',l:40,hi:80,w:'Amazon'},{n:'Dash cover mat',l:20,hi:35,w:'Amazon'}]},
+  {id:'tu3',cat:'truck-u',pri:'medium',title:'Buy and install fog lights',mins:60,device:'both',cl:35,ch:80,parts:[{n:'Fog light kit w/ wiring harness - 2007 Tacoma',l:35,hi:80,w:'Amazon / AutoZone'}]},
+  {id:'tu4',cat:'truck-u',pri:'low',title:'Pop small dent out of brush guard',mins:30,device:'both'},
+  {id:'hr1',cat:'home-r',pri:'critical',title:'Fix roof leak - house / deck junction',note:'Water intrusion = structural damage over time. Highest priority on the house.',mins:180,device:'both',cl:40,ch:150,parts:[{n:'Ice & water shield or roofing membrane',l:15,hi:30,w:'Home Depot'},{n:'Roofing screws + flashing',l:15,hi:40,w:'Home Depot'},{n:'Butyl tape / roof sealant',l:10,hi:25,w:'Home Depot'}]},
+  {id:'hr2',cat:'home-r',pri:'high',title:'Seal shower/tub wall to tub - silicone caulk',note:'Prevents water behind walls. Silicone only.',mins:30,device:'both',cl:8,ch:15,parts:[{n:'100% silicone caulk white or clear',l:6,hi:12,w:'Home Depot'},{n:'Caulk remover tool',l:3,hi:6,w:'Home Depot'}]},
+  {id:'hr3',cat:'home-r',pri:'high',title:'Re-caulk bathtub window - full perimeter',mins:30,device:'both',cl:8,ch:15,parts:[{n:'Silicone caulk + backer rod if gap large',l:8,hi:15,w:'Home Depot'}]},
+  {id:'hr4',cat:'home-r',pri:'high',title:'Build insulated box / drip-edge surround for AC unit',note:'Stops water infiltration around window seal.',mins:120,device:'both',cl:40,ch:90,parts:[{n:'1.5" foam board insulation',l:12,hi:20,w:'Home Depot'},{n:'Drip edge metal 10 ft',l:10,hi:18,w:'Home Depot'},{n:'Aluminum flashing tape',l:8,hi:15,w:'Home Depot'}]},
+  {id:'hr5',cat:'home-r',pri:'high',title:'Inspect plumbing under house - washer drain + tub drain',note:'Confirm no active leaks before fixing flooring above.',mins:60,device:'both',cl:15,ch:80,parts:[{n:'PVC pipe & fittings if needed',l:10,hi:30,w:'Home Depot'},{n:'ABS cement & primer',l:8,hi:15,w:'Home Depot'}]},
+  {id:'hr6',cat:'home-r',pri:'high',title:'Fix subfloor / flooring from underneath the house',note:'Do AFTER plumbing confirmed leak-free.',mins:240,device:'both',deps:['hr5'],cl:60,ch:200,parts:[{n:'3/4" OSB or plywood',l:30,hi:80,w:'Home Depot'},{n:'Construction adhesive + screws',l:15,hi:25,w:'Home Depot'},{n:'Moisture barrier / vapor sheeting',l:15,hi:40,w:'Home Depot'}]},
+  {id:'hm1',cat:'home-m',pri:'high',title:'Fill gas cans and mow the yard',mins:90,device:'both',cl:20,ch:40},
+  {id:'hm2',cat:'home-m',pri:'high',title:'Shampoo carpets throughout the house',mins:150,device:'both',cl:0,ch:50,parts:[{n:'Carpet shampoo solution',l:10,hi:20,w:'Walmart'},{n:'Machine rental if needed',l:0,hi:35,w:"Home Depot / Lowe's"}]},
+  {id:'hm3',cat:'home-m',pri:'medium',title:'Clean out the refrigerator',mins:30,device:'both'},
+  {id:'hm4',cat:'home-m',pri:'medium',title:'Move kitchen items that belong in the shop',mins:20,device:'both'},
+  {id:'hm5',cat:'home-m',pri:'medium',title:'Apply wasp powder in all exterior cracks',note:'Do early morning when wasps are inactive.',mins:20,device:'both',cl:8,ch:18,parts:[{n:'Delta Dust or Drione wasp powder',l:8,hi:18,w:'Amazon / farm supply'}]},
+  {id:'hm6',cat:'home-m',pri:'medium',title:'Spray yard for insects - permethrin concentrate',mins:30,device:'both',cl:15,ch:40,parts:[{n:'Permethrin concentrate',l:15,hi:40,w:'Tractor Supply / Amazon'}]},
+  {id:'hm7',cat:'home-m',pri:'medium',title:'Build horsefly trap (Manitoba style)',note:'Black ball + bucket + funnel. Cheap and very effective.',mins:60,device:'both',cl:15,ch:30,parts:[{n:'Black beach ball',l:4,hi:8,w:'Dollar Tree'},{n:'5-gallon bucket + lid',l:5,hi:8,w:'Home Depot'},{n:'Black spray paint',l:4,hi:7,w:'Walmart'}]},
+  {id:'hm8',cat:'home-m',pri:'medium',title:'Manage driveway runoff - grade with skid steer',mins:120,device:'both'},
+  {id:'hm9',cat:'home-m',pri:'medium',title:"Help with Monica's front yard garden",mins:90,device:'both'},
+  {id:'hm10',cat:'home-m',pri:'medium',title:'Get rid of back skid steer',note:'Sell or haul off.',mins:60,device:'both'},
+  {id:'hi1',cat:'home-i',pri:'medium',title:'Change out bathroom sink / possibly full vanity',note:'Assess existing vanity first.',mins:180,device:'both',cl:80,ch:400,parts:[{n:'Vanity base 30"',l:100,hi:280,w:"Home Depot / Lowe's"},{n:'Sink top / combo',l:60,hi:150,w:'Home Depot'},{n:'Faucet if replacing',l:35,hi:80,w:'Home Depot'},{n:'Supply lines + P-trap',l:15,hi:25,w:'Home Depot'}]},
+  {id:'hi2',cat:'home-i',pri:'medium',title:'Paint the living room',mins:240,device:'both',cl:60,ch:140,parts:[{n:'Interior paint 2 gallons',l:40,hi:80,w:'Home Depot'},{n:'Primer 1 gallon',l:15,hi:28,w:'Home Depot'},{n:"Roller covers, brushes, tape",l:12,hi:25,w:'Home Depot'}]},
+  {id:'hi3',cat:'home-i',pri:'low',title:'Paint the brown entertainment center',mins:120,device:'both',cl:20,ch:40,parts:[{n:'Chalk paint quart',l:18,hi:35,w:'Home Depot'},{n:'Sandpaper + primer',l:5,hi:10,w:'Home Depot'}]},
+  {id:'hi4',cat:'home-i',pri:'low',title:'Decorate the living room',mins:60,device:'both'},
+  {id:'hi5',cat:'home-i',pri:'low',title:'Get new basketball goal or build DIY backboard',mins:90,device:'both',cl:30,ch:180},
+  {id:'hi6',cat:'home-i',pri:'low',title:'Swap out and clean HVAC vent covers',mins:30,device:'both',cl:20,ch:60},
+  {id:'hi7',cat:'home-i',pri:'low',title:'Get more mirror clips for bathroom',mins:10,device:'both',cl:5,ch:12},
+  {id:'hi8',cat:'home-i',pri:'low',title:"Fix fridge cubby - level so it doesn't lean back",mins:15,device:'both',cl:0,ch:8},
+  {id:'hi9',cat:'home-i',pri:'low',title:'Hook up cloud lights',mins:20,device:'both',cl:0,ch:40},
+  {id:'p1',cat:'personal',pri:'critical',title:'Figure out Easter - plans, food, kids',note:'Plan this week.',mins:20,device:'phone',deps:[]},
+  {id:'p2',cat:'personal',pri:'critical',title:"Find a way to reach Jazzy - birthday April 24th",note:'Try mutual contacts, social media, last known number.',mins:20,device:'phone',deps:[]},
+  {id:'p3',cat:'personal',pri:'high',title:"Avinley - get picture money together and send order form",mins:15,device:'both',deps:[]},
+  {id:'p4',cat:'personal',pri:'high',title:'Pay Monica',mins:5,device:'both',deps:[]},
+  {id:'p5',cat:'personal',pri:'high',title:"Find yours & Kendra's anniversary date",note:'Check texts, photos, or Facebook Memories.',mins:10,device:'phone',deps:[]},
+  {id:'p6',cat:'personal',pri:'medium',title:'Find charger for the drone',mins:15,device:'both',deps:[]},
+  {id:'p7',cat:'personal',pri:'medium',title:'Make summer plans + rough budget (when Evan Lee is at school)',mins:30,device:'both',deps:['p5']},
+  {id:'p8',cat:'personal',pri:'medium',title:'Order Dell laptop power port replacement part',note:'Look up model-specific DC jack first.',mins:15,device:'both',cl:8,ch:18,parts:[{n:'Dell DC power jack (model-specific)',l:8,hi:18,w:'Amazon / iFixit'}]},
+  {id:'p9',cat:'personal',pri:'low',title:'Replace Dell laptop power port',note:'Requires soldering or board removal.',mins:60,device:'both',deps:['p8']},
+  {id:'p10',cat:'personal',pri:'low',title:'Hook up cloud lights in bedroom',mins:20,device:'both',cl:0,ch:40},
+];
+
+// STATE - loaded from server, not localStorage
+let state={done:[],deck:[],pinned:null,supplies:{AutoZone:[],Amazon:[],'Home Depot':[],RockAuto:[],Other:[]}};
+
+async function loadState(){
+  try{
+    const r=await fetch('/api/state');
+    const d=await r.json();
+    if(d&&Array.isArray(d.done)) state=Object.assign({},state,d);
+  }catch(e){console.warn('Could not load state:',e);}
+  buildControls();
+  render();
+}
+
+function save(){
+  fetch('/api/state',{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(state)
+  }).then(()=>{
+    const ind=document.getElementById('save-indicator');
+    ind.style.opacity='1';
+    setTimeout(()=>{ind.style.opacity='0';},1200);
+  }).catch(()=>{});
+}
+
+let view='cat';
+let filterCat=null,filterDev=null,filterPri=null,filterTime=null;
+
+const CAT_META={
+  'setup':   {label:'SETUP / INFRASTRUCTURE',color:'var(--c-setup)'},
+  'biz-d':   {label:'BUSINESS / DIGITAL',    color:'var(--c-biz-d)'},
+  'biz-p':   {label:'BUSINESS / PHYSICAL',   color:'var(--c-biz-p)'},
+  'art':     {label:'ART / FARMERS MARKET',  color:'var(--c-art)'},
+  'truck-m': {label:'TRUCK / MECHANICAL',    color:'var(--c-truck-m)'},
+  'truck-u': {label:'TRUCK / UPGRADES',      color:'var(--c-truck-u)'},
+  'home-r':  {label:'HOME / REPAIRS & STRUCTURE', color:'var(--c-home-r)'},
+  'home-m':  {label:'HOME / MAINTENANCE',    color:'var(--c-home-m)'},
+  'home-i':  {label:'HOME / IMPROVEMENTS',   color:'var(--c-home-i)'},
+  'personal':{label:'PERSONAL',              color:'var(--c-personal)'},
+};
+const PO={critical:0,high:1,medium:2,low:3};
+const TIME_BUCKETS=[
+  {label:'<=15 min',max:15},
+  {label:'<=30 min',max:30},
+  {label:'<=1 hr',max:60},
+  {label:'<=2 hrs',max:120},
+  {label:'2+ hrs',max:99999},
+];
+
+function isDone(id){return state.done.includes(id);}
+function isOnDeck(id){return state.deck&&state.deck.includes(id);}
+function isBlocked(t){return t.deps&&t.deps.some(d=>!isDone(d));}
+
+function markDone(id,e){
+  e&&e.stopPropagation();
+  isDone(id)?state.done=state.done.filter(x=>x!==id):state.done.push(id);
+  save();render();
+}
+function setPin(id,e){
+  e&&e.stopPropagation();
+  state.pinned=state.pinned===id?null:id;
+  save();render();
+}
+function toggleDeck(id,e){
+  e&&e.stopPropagation();
+  if(!state.deck)state.deck=[];
+  isOnDeck(id)?state.deck=state.deck.filter(x=>x!==id):state.deck.push(id);
+  save();render();
+}
+function toggleDrawer(id,e){
+  e&&e.stopPropagation();
+  const d=document.getElementById('dr-'+id);
+  if(d)d.classList.toggle('open');
+}
+function clearDone(){state.done=[];save();render();}
+
+function passes(t){
+  if(filterCat&&t.cat!==filterCat)return false;
+  if(filterDev&&t.device!==filterDev&&!(filterDev==='phone'&&t.device==='both')&&!(filterDev==='laptop'&&t.device==='both'))return false;
+  if(filterPri&&t.pri!==filterPri)return false;
+  if(filterTime!==null){const b=TIME_BUCKETS[filterTime];if(t.mins>b.max)return false;}
+  return true;
+}
+function sorted(arr){
+  return [...arr].sort((a,b)=>{
+    const da=isDone(a.id)?1:0,db=isDone(b.id)?1:0;
+    if(da!==db)return da-db;
+    if(a.id===state.pinned)return -1;
+    if(b.id===state.pinned)return 1;
+    const oa=isOnDeck(a.id)?-1:0,ob=isOnDeck(b.id)?-1:0;
+    if(oa!==ob)return oa-ob;
+    return(PO[a.pri]||3)-(PO[b.pri]||3);
+  });
+}
+
+function fmtTime(m){if(m<60)return m+'min';if(m===60)return'1hr';return(m/60).toFixed(m%60===0?0:1)+'hrs';}
+function costRange(arr){const l=arr.reduce((s,t)=>s+(t.cl||0),0),h=arr.reduce((s,t)=>s+(t.ch||0),0);return(l||h)?`$${l.toLocaleString()}-${h.toLocaleString()}`:'';}
+
+function devLabel(d){
+  if(d==='phone')return`<span class="device-badge dev-phone">PHONE</span>`;
+  if(d==='laptop')return`<span class="device-badge dev-laptop">LAPTOP</span>`;
+  return`<span class="device-badge dev-both">EITHER</span>`;
+}
+
+function card(t){
+  const dn=isDone(t.id),blk=isBlocked(t),pinned=state.pinned===t.id,onDeck=isOnDeck(t.id);
+  const hasP=t.parts&&t.parts.length;
+  const col=CAT_META[t.cat]?.color||'#666';
+  const costBadge=(t.cl!==undefined)?`<span class="cost-badge" onclick="toggleDrawer('${t.id}',event)">~$${t.cl}-${t.ch} v</span>`:'';
+  const depBadge=blk?`<span class="dep-badge">BLOCKED</span>`:'';
+  const partsHtml=hasP?`<div class="drawer" id="dr-${t.id}"><div class="dt">Parts / Items</div>${t.parts.map(p=>`<div class="pr-row"><span class="pn">${p.n}</span>${(p.l||p.hi)?`<span class="pc">$${p.l}-${p.hi}</span>`:''}<span class="pw">${p.w||''}</span></div>`).join('')}</div>`:'';
+  return`<div class="card pri-${t.pri}${dn?' done':''}${pinned?' pinned':''}" id="card-${t.id}" style="background:${col}06;">
+    <div class="chk" onclick="markDone('${t.id}',event)"><svg class="cm" viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3" stroke="#000" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+    <div class="cbody">
+      <div class="ctitle">${t.title}</div>
+      ${t.note?`<div class="cnote">${t.note}</div>`:''}
+      <div class="cmeta">
+        <span class="tag" style="background:${col}15;color:${col};border-color:${col}30">${CAT_META[t.cat]?.label.split('/')[0].trim()}</span>
+        <span class="pri pri-tag-${t.pri}">${t.pri}</span>
+        <span class="time-badge">${fmtTime(t.mins)}</span>
+        ${devLabel(t.device)}
+        ${costBadge}${depBadge}
+        <button class="deck-btn${onDeck?' on-deck':''}" onclick="toggleDeck('${t.id}',event)">${onDeck?'ON DECK':'+ DECK'}</button>
+        <button class="pin-btn" onclick="setPin('${t.id}',event)">${pinned?'PINNED':'PIN'}</button>
+      </div>
+      ${partsHtml}
+    </div>
+  </div>`;
+}
+
+function secHead(label,color,tasks){
+  const vis=tasks.filter(t=>!isDone(t.id));
+  const cr=costRange(tasks);
+  return`<div class="sh"><h2 style="color:${color}">${label}</h2><div class="sl"></div><span class="sc">${vis.length} remaining / ${tasks.length} total</span>${cr?`<span class="scost">~${cr}</span>`:''}</div>`;
+}
+
+function buildControls(){
+  const el=document.getElementById('controls');
+  el.innerHTML=`
+    <button class="fb${!filterCat&&!filterDev&&!filterPri&&filterTime===null?' active-filter':''}" onclick="clearFilters()">ALL</button>
+    <div class="sep"></div>
+    ${Object.entries(CAT_META).map(([k,v])=>`<button class="fb" onclick="setFCat('${k}')" style="${filterCat===k?`border-color:${v.color};color:${v.color};background:${v.color}15`:''}">${v.label.split('/').pop().trim()}</button>`).join('')}
+    <div class="sep"></div>
+    <button class="fb" onclick="setFPri('critical')" style="${filterPri==='critical'?'border-color:#ef4444;color:#f87171;background:#ef444410':''}">CRITICAL</button>
+    <button class="fb" onclick="setFPri('high')" style="${filterPri==='high'?'border-color:#fb923c;color:#fb923c;background:#fb923c10':''}">HIGH</button>
+    <div class="sep"></div>
+    <button class="fb" onclick="setFDev('phone')" style="${filterDev==='phone'?'border-color:#4ade80;color:#4ade80;background:#4ade8010':''}">PHONE</button>
+    <button class="fb" onclick="setFDev('laptop')" style="${filterDev==='laptop'?'border-color:#c084fc;color:#c084fc;background:#c084fc10':''}">LAPTOP</button>
+    <div class="sep"></div>
+    ${TIME_BUCKETS.map((b,i)=>`<button class="fb" onclick="setFTime(${i})" style="${filterTime===i?'border-color:#60a5fa;color:#60a5fa;background:#60a5fa10':''}">${b.label}</button>`).join('')}
+    <div class="sep"></div>
+    <button class="fb" onclick="clearDone()" style="margin-left:auto">CLEAR DONE</button>
+  `;
+}
+
+function clearFilters(){filterCat=null;filterDev=null;filterPri=null;filterTime=null;buildControls();render();}
+function setFCat(v){filterCat=filterCat===v?null:v;buildControls();render();}
+function setFDev(v){filterDev=filterDev===v?null:v;buildControls();render();}
+function setFPri(v){filterPri=filterPri===v?null:v;buildControls();render();}
+function setFTime(i){filterTime=filterTime===i?null:i;buildControls();render();}
+
+function setView(v){
+  view=v;
+  document.querySelectorAll('.tab').forEach((t,i)=>t.classList.toggle('active',['cat','time','device','pri'][i]===v));
+  render();
+}
+
+function render(){
+  const board=document.getElementById('board');
+  board.innerHTML='';
+  const vis=T.filter(passes);
+  const s=sorted(vis);
+  if(!s.length){board.innerHTML='<div class="empty">NO TASKS MATCH CURRENT FILTERS</div>';updateStats(vis);return;}
+
+  if(view==='cat'){
+    const catOrder=['setup','biz-d','biz-p','art','truck-m','truck-u','home-r','home-m','home-i','personal'];
+    catOrder.forEach(cat=>{
+      const ct=sorted(s.filter(t=>t.cat===cat));
+      if(!ct.length)return;
+      const m=CAT_META[cat];
+      board.innerHTML+=secHead(m.label,m.color,ct);
+      ct.forEach(t=>{board.innerHTML+=card(t);});
+    });
+  } else if(view==='time'){
+    TIME_BUCKETS.forEach((b,i)=>{
+      const prev=i>0?TIME_BUCKETS[i-1].max:0;
+      const bt=sorted(s.filter(t=>t.mins>prev&&t.mins<=b.max));
+      if(!bt.length)return;
+      board.innerHTML+=`<div class="sh"><h2 style="color:#60a5fa">${b.label}</h2><div class="sl"></div><span class="sc">${bt.filter(t=>!isDone(t.id)).length} remaining</span></div>`;
+      bt.forEach(t=>{board.innerHTML+=card(t);});
+    });
+  } else if(view==='device'){
+    [{v:'phone',label:'PHONE - can do right now',color:'#4ade80'},{v:'laptop',label:'LAPTOP REQUIRED',color:'#c084fc'},{v:'both',label:'EITHER WORKS',color:'#facc15'}].forEach(d=>{
+      const dt=sorted(s.filter(t=>t.device===d.v));
+      if(!dt.length)return;
+      board.innerHTML+=`<div class="sh"><h2 style="color:${d.color}">${d.label}</h2><div class="sl"></div><span class="sc">${dt.filter(t=>!isDone(t.id)).length} remaining</span></div>`;
+      dt.forEach(t=>{board.innerHTML+=card(t);});
+    });
+  } else {
+    [{v:'critical',color:'#ef4444'},{v:'high',color:'#fb923c'},{v:'medium',color:'#facc15'},{v:'low',color:'#64748b'}].forEach(p=>{
+      const pt=sorted(s.filter(t=>t.pri===p.v));
+      if(!pt.length)return;
+      board.innerHTML+=`<div class="sh"><h2 style="color:${p.color}">${p.v.toUpperCase()} PRIORITY</h2><div class="sl"></div><span class="sc">${pt.filter(t=>!isDone(t.id)).length} remaining</span></div>`;
+      pt.forEach(t=>{board.innerHTML+=card(t);});
+    });
+  }
+  updateStats(vis);
+}
+
+function updateStats(vis){
+  const dn=vis.filter(t=>isDone(t.id)).length;
+  document.getElementById('prog').textContent=`${dn}/${vis.length} done`;
+  const pl=T.filter(t=>!isDone(t.id)&&t.cl!==undefined).reduce((s,t)=>s+(t.cl||0),0);
+  const ph=T.filter(t=>!isDone(t.id)&&t.ch!==undefined).reduce((s,t)=>s+(t.ch||0),0);
+  document.getElementById('tcost').textContent=`~$${pl.toLocaleString()}-${ph.toLocaleString()} pending`;
+  const bar=document.getElementById('sbar');
+  const crit=T.filter(t=>t.pri==='critical'&&!isDone(t.id)).length;
+  const pinned=state.pinned?T.find(t=>t.id===state.pinned):null;
+  const deckCount=state.deck?state.deck.filter(id=>!isDone(id)).length:0;
+  bar.innerHTML=[
+    pinned?`<div class="st"><span style="color:var(--accent)">LAST ON:</span><span style="color:#ccc;margin-left:5px">${pinned.title.slice(0,40)}${pinned.title.length>40?'...':''}</span></div><div style="width:1px;height:12px;background:var(--border)"></div>`:'',
+    `<div class="st"><div class="sd" style="background:#ef4444"></div><span style="color:#f87171;font-weight:600">${crit}</span><span style="color:var(--muted);margin-left:3px">critical</span></div>`,
+    `<div class="st"><div class="sd" style="background:var(--c-setup)"></div><span style="color:var(--c-setup);font-weight:600">${T.filter(t=>t.cat==='setup'&&!isDone(t.id)).length}</span><span style="color:var(--muted);margin-left:3px">setup left</span></div>`,
+    `<div class="st"><div class="sd" style="background:#4ade80"></div><span style="color:#4ade80;font-weight:600">${deckCount}</span><span style="color:var(--muted);margin-left:3px">on deck</span></div>`,
+    `<div class="st"><div class="sd" style="background:var(--accent)"></div><span style="color:var(--accent);font-weight:600">$${pl.toLocaleString()}-${ph.toLocaleString()}</span><span style="color:var(--muted);margin-left:3px">pending cost</span></div>`,
+  ].join('');
+}
+
+// Boot: load state from server
+loadState();
+</script>
+</body>
+</html>
