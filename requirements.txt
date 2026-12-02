@@ -1,2 +1,4 @@
-flask
-flask-cors
+flask>=3.0
+gunicorn>=22
+icalendar>=5.0
+recurring-ical-events>=2.1

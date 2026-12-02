@@ -1,17 +1,10 @@
 {
-  "name": "BHS Task Board",
-  "short_name": "BHS Tasks",
-  "description": "Beard's Home Services daily task manager",
+  "name": "Action Board",
+  "short_name": "Board",
+  "description": "Things to do and things to buy, on the phone and the TV",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0a0a0a",
-  "theme_color": "#0a0a0a",
-  "orientation": "portrait-primary",
-  "icons": [
-    {
-      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'><rect width='192' height='192' fill='%230a0a0a'/><text y='130' x='96' font-size='120' text-anchor='middle' fill='%23e8a020'>B</text></svg>",
-      "sizes": "192x192",
-      "type": "image/svg+xml"
-    }
-  ]
+  "background_color": "#16181b",
+  "theme_color": "#16181b",
+  "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}]
 }

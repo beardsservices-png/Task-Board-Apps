@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Board on the TV</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<style>
+/* Laid out for a 16:9 TV. 1rem = 1/60 of the screen width (16px on the Hisense's 960 x 540),
+   so it fills any TV the same way. Calm on purpose: no red, no flashing. */
+:root{--bg:#121417;--panel:#1b1e22;--line:#2b3036;--text:#eceae4;--muted:#8f959c;--accent:#e3a23b;
+  --now:#e3a23b;--soon:#6fa8dc;--someday:#6f767e;--ok:#6cbf7a;--late:#e0895a;--focus:#ffd27a}
+html{font-size:1.6667vw}
+@media (min-aspect-ratio:16/9){html{font-size:2.963vh}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);overflow:hidden;
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.25}
+body{transition:opacity 2s}
+body.night{opacity:.5}
+.screen{position:absolute;inset:0;padding:1.4rem 1.8rem 1.2rem;display:grid;grid-template-rows:auto 1fr auto;gap:1rem}
+/* top */
+.top{display:flex;align-items:flex-end;gap:2rem}
+.clock{font-size:4rem;font-weight:300;letter-spacing:-.05em;line-height:.9}
+.clock small{font-size:1.5rem;letter-spacing:0;margin-left:.3rem;color:var(--muted)}
+.day{font-size:1.15rem;color:var(--muted);margin-top:.35rem}
+.wx{margin-left:auto;display:flex;gap:1.6rem;align-items:flex-end}
+.wx .now{font-size:2.6rem;font-weight:300;line-height:.9}
+.wx .now span{font-size:1rem;color:var(--muted);display:block;margin-top:.35rem;font-weight:400}
+.wx .hrs{display:flex;gap:1rem;font-size:.85rem;color:var(--muted);text-align:center}
+.wx .hrs b{display:block;color:var(--text);font-size:1.05rem;font-weight:500}
+.wx .tmr{font-size:.85rem;color:var(--muted);text-align:right;line-height:1.4}
+/* columns */
+.cols{display:grid;grid-template-columns:1fr 1.25fr 1fr;gap:1.1rem;min-height:0}
+.col{background:var(--panel);border-radius:1rem;padding:1rem 1.1rem;min-height:0;overflow:hidden;display:flex;flex-direction:column}
+.col h2{margin:0 0 .6rem;font-size:.8rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:600;display:flex;gap:.5rem;align-items:center}
+.col h2 .c{margin-left:auto;letter-spacing:0;text-transform:none;font-weight:500}
+.col h3{margin:.7rem 0 .35rem;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.col h3:first-of-type{margin-top:.1rem}
+.it{display:flex;gap:.6rem;align-items:flex-start;padding:.38rem .45rem;border-radius:.55rem;border:.12rem solid transparent;margin:0 -.45rem}
+.it .b{width:.55rem;height:.55rem;border-radius:50%;margin-top:.42rem;flex:0 0 auto}
+.p1 .b{background:var(--now)} .p2 .b{background:var(--soon)} .p3 .b{background:var(--someday)}
+.it .t{font-size:1.05rem;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.it .m{font-size:.78rem;color:var(--muted);white-space:nowrap;margin-top:.2rem}
+.it .m.late{color:var(--late)} .it .m.today{color:var(--accent)}
+.it.done .t{text-decoration:line-through;color:var(--muted)}
+.it.done .b{background:var(--ok)}
+.it:focus{outline:none;border-color:var(--focus);background:#2a2618}
+.more{font-size:.8rem;color:var(--muted);margin-top:.3rem}
+.ev{display:flex;gap:.7rem;padding:.3rem 0;font-size:.95rem}
+.ev .when{flex:0 0 3.9rem;color:var(--muted);font-size:.85rem;padding-top:.08rem}
+.ev .what{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tip{font-size:.92rem;padding:.45rem .7rem;border-radius:.55rem;background:#24262a;margin-bottom:.4rem;line-height:1.35}
+.out{display:flex;align-items:center;justify-content:center;gap:.5rem;border:.12rem solid var(--line);border-radius:.6rem;padding:.5rem;
+  font-size:.95rem;color:var(--muted);margin-top:auto}
+.out:focus{outline:none;border-color:var(--focus);color:var(--text);background:#2a2618}
+.store{display:flex;justify-content:space-between;color:var(--muted)}
+.quiet{color:var(--muted);font-size:.95rem;padding:.3rem 0}
+/* bottom */
+.foot{display:flex;gap:1.5rem;font-size:.82rem;color:var(--muted);align-items:center}
+.foot .ok{color:var(--ok)}
+.foot .r{margin-left:auto}
+/* overlays */
+.over{position:absolute;inset:0;background:var(--bg);display:none;padding:2rem 3rem;flex-direction:column}
+.over.on{display:flex}
+.over h1{font-size:2.4rem;font-weight:400;margin:0 0 .4rem}
+.over .sub{color:var(--muted);font-size:1.1rem;margin-bottom:1.2rem}
+.leave-grid{display:grid;grid-template-columns:1fr 1fr;gap:1.4rem;min-height:0;flex:1}
+.leave-grid .col .t{font-size:1.25rem}
+.pair{align-items:center;justify-content:center;text-align:center}
+.pair .code{font-size:7rem;letter-spacing:.25em;font-weight:300;margin:1rem 0 1.5rem;color:var(--accent);font-variant-numeric:tabular-nums}
+.pair p{font-size:1.25rem;color:var(--muted);max-width:40rem;line-height:1.5;margin:.2rem auto}
+.toast{position:absolute;left:50%;bottom:1.5rem;transform:translateX(-50%);background:var(--text);color:var(--bg);
+  padding:.6rem 1.2rem;border-radius:.7rem;font-size:1rem;display:none}
+.toast.on{display:block}
+</style>
+</head>
+<body>
+<div class="screen" id="board" style="display:none">
+  <div class="top">
+    <div><div class="clock" id="clock"></div><div class="day" id="day"></div></div>
+    <div class="wx" id="wx"></div>
+  </div>
+  <div class="cols">
+    <div class="col" id="colLeft"></div>
+    <div class="col" id="colDo"></div>
+    <div class="col" id="colBuy"></div>
+  </div>
+  <div class="foot" id="foot"></div>
+</div>
+
+<div class="over" id="leave"></div>
+<div class="over pair" id="pair"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let D = null, lastOk = 0, focusAt = 0, ticked = {};
+
+// ---------- data
+async function load() {
+  let r;
+  try { r = await fetch('/api/board', {credentials: 'same-origin', cache: 'no-store'}); }
+  catch (e) { return offline(); }
+  if (r.status === 401) return startPair();
+  if (!r.ok) return offline();
+  D = await r.json(); lastOk = Date.now();
+  $('#pair').classList.remove('on'); $('#board').style.display = '';
+  if (Date.now() - focusAt > 25000) render();      // never redraw under the remote
+  else pending = true;
+}
+let pending = false;
+function offline() { if (D) renderFoot('No connection right now. Trying again.'); }
+
+// ---------- dates
+function localISO(d = new Date()) { return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); }
+function due(iso) {
+  if (!iso) return null;
+  const n = Math.round((new Date(iso + 'T00:00') - new Date(localISO() + 'T00:00')) / 864e5);
+  if (n < -1) return [`${-n} days late`, 'late'];
+  if (n === -1) return ['yesterday', 'late'];
+  if (n === 0) return ['today', 'today'];
+  if (n === 1) return ['tomorrow', ''];
+  if (n < 7) return [new Date(iso + 'T00:00').toLocaleDateString(undefined, {weekday: 'short'}), ''];
+  const d = new Date(iso + 'T00:00');
+  return [d.toLocaleDateString(undefined, d.getFullYear() === new Date().getFullYear() ? {month: 'short', day: 'numeric'} : {month: 'short', day: 'numeric', year: 'numeric'}), ''];
+}
+
+// ---------- drawing
+function item(i, opts = {}) {
+  const d = due(i.due_date), bits = [];
+  if (d) bits.push(`<span class="m ${d[1]}">${esc(d[0])}</span>`);
+  if (i.repeat) bits.push(`<span class="m">↻</span>`);
+  if (i.kind === 'buy' && i.qty) bits.push(`<span class="m">× ${esc(i.qty)}</span>`);
+  if (opts.store && i.store) bits.push(`<span class="m">${esc(i.store)}</span>`);
+  return `<div class="it p${i.priority} ${ticked[i.id] ? 'done' : ''}" tabindex="0" data-id="${i.id}">
+    <span class="b"></span><span class="t">${esc(i.title)}</span>${bits.join(' ')}</div>`;
+}
+
+function fits(list, max) {
+  const shown = list.slice(0, max);
+  return shown.map(x => x).concat(list.length > max ? [{more: list.length - max}] : []);
+}
+function draw(list, max, opts) { return list.map(i => item(i, opts)).join(''); }
+
+function tips() {
+  const w = D.weather, t = [];
+  if (!w) return t;
+  const nextRain = (w.hours || []).find(h => h.rain >= 50);
+  if (nextRain) t.push(`☂ Rain likely around ${hour(nextRain.t)} (${nextRain.rain}%). Take a jacket.`);
+  else if (w.rain >= 50) t.push(`☂ ${w.rain}% chance of rain today.`);
+  if (w.low <= 32) t.push(`❄ Down to ${w.low}° tonight. Freezing: hoses, pipes, the crawlspace.`);
+  else if (w.temp <= 40) t.push(`🧥 ${w.temp}° out, feels like ${w.feels}°.`);
+  if (w.wind >= 20) t.push(`💨 Windy: ${w.wind} mph.`);
+  if (!t.length && w.tomorrow && new Date().getHours() >= 14) {
+    if (w.tomorrow.rain >= 60) t.push(`☂ Tomorrow: ${w.tomorrow.sky.toLowerCase()} (${w.tomorrow.rain}%). Anything to put away tonight?`);
+    else if (w.tomorrow.low <= 32) t.push(`❄ Freezing tomorrow night (${w.tomorrow.low}°).`);
+  }
+  return t;
+}
+function hour(t) { const [h, m] = t.split(':').map(Number); return `${(h % 12) || 12}${m ? ':' + String(m).padStart(2, '0') : ''} ${h < 12 ? 'am' : 'pm'}`; }
+
+function render() {
+  pending = false;
+  if (!D) return;
+  const items = D.items.filter(i => !ticked[i.id] || ticked[i.id].keep);
+  const todo = items.filter(i => i.kind === 'do'), buy = items.filter(i => i.kind === 'buy');
+  const leave = items.filter(i => i.before_leave);
+  const today = localISO();
+  // left: before you go + calendar
+  let L = `<h2>Before you go</h2>`;
+  tips().forEach(t => L += `<div class="tip">${esc(t)}</div>`);
+  L += leave.length ? draw(leave, 0, {store: true}) : (tips().length ? '' : `<div class="quiet">Nothing to grab.</div>`);
+  if (D.calendar_linked) {
+    const ev = D.calendar || [], tod = ev.filter(e => e.date === today), later = ev.filter(e => e.date > today);
+    L += `<h3>Today</h3>` + (tod.length ? tod.slice(0, 4).map(e => `<div class="ev"><span class="when">${esc(e.time || 'All day')}</span><span class="what">${esc(e.title)}</span></div>`).join('') : `<div class="quiet">Nothing on the calendar.</div>`);
+    if (later.length) L += `<h3>Coming up</h3>` + later.slice(0, 4).map(e => `<div class="ev"><span class="when">${esc(new Date(e.date + 'T00:00').toLocaleDateString(undefined, {weekday: 'short'}))} ${esc(e.time ? e.time.replace(':00', '') : '')}</span><span class="what">${esc(e.title)}</span></div>`).join('');
+  }
+  L += `<div class="out" tabindex="0" id="goOut">🚪 Heading out?</div>`;
+  $('#colLeft').innerHTML = L;
+
+  // middle: to do
+  const late = todo.filter(i => i.due_date && i.due_date <= today), rest = todo.filter(i => !late.includes(i));
+  let M = `<h2>To do <span class="c">${todo.length}</span></h2>`;
+  if (late.length) M += `<h3>Due now</h3>` + draw(late);
+  for (const [p, name] of [[1, 'Now'], [2, 'Soon'], [3, 'Someday']]) {
+    const g = rest.filter(i => i.priority === p);
+    if (g.length) M += `<h3>${name}</h3>` + draw(g);
+  }
+  if (!todo.length) M += `<div class="quiet">Nothing to do. Add things from the phone.</div>`;
+  $('#colDo').innerHTML = M;
+
+  // right: to buy by store
+  let B = `<h2>To buy <span class="c">${buy.length}</span></h2>`;
+  const by = {};
+  buy.forEach(i => (by[i.store || 'Anywhere'] = by[i.store || 'Anywhere'] || []).push(i));
+  Object.keys(by).sort((a, b) => (a === 'Anywhere') - (b === 'Anywhere') || by[b].length - by[a].length).forEach(s => {
+    B += `<h3 class="store"><span>${esc(s)}</span><span>${by[s].length}</span></h3>` + draw(by[s]);
+  });
+  if (!buy.length) B += `<div class="quiet">Nothing to buy.</div>`;
+  $('#colBuy').innerHTML = B;
+  renderTop(); renderFoot();
+  ['#colLeft', '#colDo', '#colBuy'].forEach(trim);
+  wireFocus();
+}
+// Whatever does not fit is left off with "+ N more", measured, so nothing is ever cut in half.
+function trim(sel) {
+  const col = $(sel), list = [...col.querySelectorAll('.it, .ev')].filter(e => !e.closest('.out'));
+  let gone = 0;
+  const over = () => col.scrollHeight > col.clientHeight + 1;
+  while (over() && list.length) {
+    const el = list.pop(); const prev = el.previousElementSibling;
+    el.remove(); gone++;
+    if (prev && prev.tagName === 'H3' && (!prev.nextElementSibling || prev.nextElementSibling.tagName === 'H3' || prev.nextElementSibling.classList.contains('more') || prev.nextElementSibling.classList.contains('out'))) prev.remove();
+  }
+  col.querySelectorAll('.more').forEach(m => m.remove());
+  const hidden = gone + (col._extra || 0);
+  if (gone) {
+    const m = document.createElement('div'); m.className = 'more'; m.textContent = `+ ${gone} more on the phone`;
+    const out = col.querySelector('.out'); out ? col.insertBefore(m, out) : col.appendChild(m);
+    while (over()) { const l = [...col.querySelectorAll('.it, .ev')].filter(e => !e.closest('.out')).pop(); if (!l) break; l.remove(); m.textContent = `+ ${++gone} more on the phone`; }
+  }
+}
+
+function renderTop() {
+  const n = new Date();
+  const h = n.getHours(), m = String(n.getMinutes()).padStart(2, '0');
+  $('#clock').innerHTML = `${(h % 12) || 12}:${m}<small>${h < 12 ? 'AM' : 'PM'}</small>`;
+  $('#day').textContent = n.toLocaleDateString(undefined, {weekday: 'long', month: 'long', day: 'numeric'});
+  document.body.classList.toggle('night', h >= 23 || h < 5);
+  const w = D && D.weather;
+  $('#wx').innerHTML = w ? `
+    <div class="hrs">${(w.hours || []).slice(1, 5).map(x => `<div>${esc(hour(x.t))}<b>${x.temp}°</b>${x.rain >= 30 ? x.rain + '%' : '&nbsp;'}</div>`).join('')}</div>
+    <div class="now">${w.temp}°<span>${esc(w.sky)} · ${w.high}° / ${w.low}°</span></div>
+    <div class="tmr">Tomorrow<br>${esc(w.tomorrow.sky)}<br>${w.tomorrow.high}° / ${w.tomorrow.low}°${w.tomorrow.rain >= 30 ? ' · ' + w.tomorrow.rain + '% rain' : ''}</div>` : '';
+}
+
+function renderFoot(msg) {
+  const done = (D && D.done_today || []).length;
+  const age = lastOk ? Math.round((Date.now() - lastOk) / 60000) : 0;
+  $('#foot').innerHTML = `${done ? `<span class="ok">✓ ${done} done today</span>` : '<span>Nothing ticked off yet today</span>'}
+    ${D && D.review_waiting ? `<span>${D.review_waiting} old items to look over on the phone</span>` : ''}
+    <span>▲▼ move · OK ticks off</span>
+    <span class="r">${esc(msg || (age > 2 ? `Last updated ${age} min ago` : (D && D.tv ? D.tv : '')))}</span>`;
+}
+
+// ---------- remote: arrows move, OK ticks off (again = undo), Back leaves
+function focusables() { return [...document.querySelectorAll(($('#leave').classList.contains('on') ? '#leave ' : '#board ') + '[tabindex]')]; }
+function wireFocus() {
+  document.querySelectorAll('[tabindex]').forEach(el => el.onfocus = () => { focusAt = Date.now(); });
+  const go = $('#goOut'); if (go) go.onclick = openLeave;
+}
+function move(dir) {
+  focusAt = Date.now();
+  const els = focusables(); if (!els.length) return;
+  const cur = document.activeElement && els.includes(document.activeElement) ? document.activeElement : null;
+  if (!cur) { (els.find(e => e.closest('#colDo')) || els[0]).focus(); return; }
+  const a = cur.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+  let best = null, bestScore = Infinity;
+  for (const e of els) {
+    if (e === cur) continue;
+    const b = e.getBoundingClientRect(), bx = b.left + b.width / 2, by = b.top + b.height / 2;
+    const dx = bx - ax, dy = by - ay;
+    const ok = dir === 'up' ? dy < -2 : dir === 'down' ? dy > 2 : dir === 'left' ? dx < -20 : dx > 20;
+    if (!ok) continue;
+    const along = dir === 'up' || dir === 'down' ? Math.abs(dy) : Math.abs(dx);
+    const across = dir === 'up' || dir === 'down' ? Math.abs(dx) : Math.abs(dy);
+    const s = along + across * 2.5;
+    if (s < bestScore) { bestScore = s; best = e; }
+  }
+  if (best) best.focus();
+}
+async function select() {
+  focusAt = Date.now();
+  const el = document.activeElement;
+  if (!el || !el.dataset) return;
+  if (el.id === 'goOut') return openLeave();
+  const id = +el.dataset.id; if (!id) return;
+  const undo = !!ticked[id];
+  el.classList.toggle('done', !undo);
+  try {
+    if (undo) {
+      const t = ticked[id]; delete ticked[id];
+      if (t.repeat) await post(`/api/items/${id}/undo-repeat`, {was_due: t.was_due});
+      else await post(`/api/items/${id}/done`, {done: false});
+      toast('Put back');
+    } else {
+      const r = await post(`/api/items/${id}/done`, {done: true});
+      ticked[id] = {repeat: r.repeat, was_due: r.was_due, keep: true, at: Date.now()};
+      toast(r.repeat ? `Done. Comes back ${due(r.next_due)[0]}.` : 'Done ✓   (OK again to undo)');
+    }
+  } catch (e) { toast('Could not reach the board'); el.classList.toggle('done', undo); }
+}
+async function post(url, body) {
+  const r = await fetch(url, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+function back() {
+  if ($('#leave').classList.contains('on')) { $('#leave').classList.remove('on'); render(); return; }
+  if (document.activeElement) document.activeElement.blur();
+  focusAt = 0; if (pending) render();
+}
+// Ticked things leave the screen once the remote has been put down for a bit.
+setInterval(() => {
+  const old = Object.keys(ticked).filter(k => Date.now() - ticked[k].at > 8000);
+  if (old.length && Date.now() - focusAt > 8000) { old.forEach(k => delete ticked[k]); load(); }
+}, 4000);
+
+document.addEventListener('keydown', e => {
+  const k = e.key;
+  const map = {ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right'};
+  if (map[k]) { e.preventDefault(); move(map[k]); }
+  else if (k === 'Enter' || k === ' ') { e.preventDefault(); select(); }
+  else if (k === 'Escape' || k === 'Backspace' || k === 'GoBack') { e.preventDefault(); back(); }
+});
+document.addEventListener('click', e => { const el = e.target.closest('[tabindex]'); if (el) { el.focus(); select(); } });
+window.BoardTV = {back, press: a => ({up: () => move('up'), down: () => move('down'), left: () => move('left'), right: () => move('right'), select, back}[a] || (() => {}))()};
+
+// ---------- the leaving list, full screen
+function openLeave() {
+  const items = D.items.filter(i => i.before_leave || i.kind === 'buy');
+  const grab = items.filter(i => i.before_leave), buy = items.filter(i => i.kind === 'buy' && !i.before_leave);
+  const by = {}; buy.forEach(i => (by[i.store || 'Anywhere'] = by[i.store || 'Anywhere'] || []).push(i));
+  const w = D.weather;
+  $('#leave').innerHTML = `<h1>Heading out</h1>
+    <div class="sub">${w ? `${w.temp}° and ${esc(w.sky.toLowerCase())} · ${w.high}° / ${w.low}°` : ''}${tips().length ? ' · ' + esc(tips()[0]) : ''}</div>
+    <div class="leave-grid">
+      <div class="col"><h2>Take / do before you go</h2>${grab.length ? grab.map(i => item(i)).join('') : '<div class="quiet">Nothing on the leaving list.</div>'}</div>
+      <div class="col"><h2>While you're out</h2>${Object.keys(by).map(s => `<h3 class="store"><span>${esc(s)}</span><span>${by[s].length}</span></h3>` + by[s].slice(0, 6).map(i => item(i)).join('')).join('') || '<div class="quiet">Nothing to buy.</div>'}</div>
+    </div><div class="foot" style="margin-top:1rem"><span>OK ticks off · Back returns to the board</span></div>`;
+  $('#leave').classList.add('on');
+  $('#leave').querySelectorAll('.col').forEach(c => { c.id = c.id || 'lc' + Math.random().toString(36).slice(2); trim('#' + c.id); });
+  wireFocus();
+  const f = $('#leave [tabindex]'); if (f) f.focus();
+}
+
+// ---------- connecting this TV (no password typed with a remote)
+let pairing = null;
+async function startPair() {
+  if (pairing) return;
+  $('#board').style.display = 'none';
+  try {
+    const r = await fetch('/api/pair/start', {method: 'POST', credentials: 'same-origin'}).then(x => x.json());
+    if (r.open) return;
+    pairing = r;
+    $('#pair').innerHTML = `<div><h1 style="font-weight:400;font-size:2rem;margin:0">Connect this TV to your board</h1>
+      <div class="code">${esc(r.code)}</div>
+      <p>On your phone open the <b>Action Board</b> → ⚙ Settings → <b>Connect a TV</b>, and type this number.</p>
+      <p style="font-size:1rem;margin-top:1.4rem">The number changes every 10 minutes.</p></div>`;
+    $('#pair').classList.add('on');
+    pollPair();
+  } catch (e) { setTimeout(startPair, 8000); }
+}
+async function pollPair() {
+  if (!pairing) return;
+  try {
+    const r = await post('/api/pair/poll', {pair_id: pairing.pair_id, secret: pairing.secret});
+    if (r.paired) { pairing = null; $('#pair').classList.remove('on'); return load(); }
+    if (r.expired) { pairing = null; return startPair(); }
+  } catch (e) {}
+  setTimeout(pollPair, 3000);
+}
+
+let toastT;
+function toast(m) { $('#toast').textContent = m; $('#toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('#toast').classList.remove('on'), 3000); }
+
+setInterval(() => { if (D) renderTop(); }, 15000);
+setInterval(() => { if (!pairing) load(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !pairing) load(); });
+load();
+</script>
+</body>
+</html>

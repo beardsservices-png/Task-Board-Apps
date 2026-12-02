@@ -1,90 +1,838 @@
-import os
+"""Brian's Action Board: things to do and things to buy, on the phone and on the TV.
+
+Brian (2 Dec 2026): "an action plan ... things I need to buy, things I need to do with priorities ...
+for the TV, that I can have on in the background while I do things, or just before I'm about to
+leave." And: "not the business stress parts ... more for the backend of the business, pay bills,
+winterize the crawlspace door, etc."
+
+So this is its own app, apart from the BHS app: no jobs, no leads, no alarms. One list, two kinds
+(do / buy), each item with a priority (1 now, 2 soon, 3 someday), an area, an optional store, a due
+date, a repeat (pay the bill every month, winterize every fall) and a "before I leave" flag.
+
+Pages: /  (the phone)   /tv  (the TV, also what the BHS Board Android TV app opens)
+
+THIS REPO IS PUBLIC. Nothing personal goes in it: items live only in the database on the Railway
+volume ($DATA_DIR, default /data).
+
+Login: BOARD_PASSWORD (a Railway variable) turns it on; the phone signs in once (a year's cookie).
+A TV never types a password: it shows a 6-digit code and the phone approves it (Settings -> Connect
+a TV). A TV's cookie reaches only the board's own routes and can be cut off from the phone.
+"""
+import hashlib
+import hmac
 import json
+import os
+import re
+import secrets
 import sqlite3
-from flask import Flask, request, jsonify, send_from_directory
-from flask_cors import CORS
+import threading
+import time as _time
+import urllib.request
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
-app = Flask(__name__, static_folder='static')
-CORS(app)
+from flask import Flask, g, jsonify, request, send_from_directory
+from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
-DB_PATH = '/data/tasks.db'
+HERE = os.path.dirname(os.path.abspath(__file__))
+STATIC = os.path.join(HERE, 'static')
+DATA_DIR = os.environ.get('DATA_DIR', '/data')
+DB_PATH = os.environ.get('DB_PATH', os.path.join(DATA_DIR, 'tasks.db'))
+TZ = ZoneInfo(os.environ.get('BOARD_TZ', 'America/Chicago'))
+HOME = (float(os.environ.get('HOME_LAT', '36.4652')), float(os.environ.get('HOME_LON', '-92.3166')))
 
-DEFAULT_STATE = {
-    "done": [],
-    "deck": [],
-    "pinned": None,
-    "supplies": {
-        "AutoZone": [],
-        "Amazon": [],
-        "Home Depot": [],
-        "RockAuto": [],
-        "Other": []
-    }
-}
+COOKIE = 'board_session'
+COOKIE_AGE = 365 * 24 * 3600
+KINDS = ('do', 'buy')
+AREAS = ('Home', 'Truck', 'Business', 'Bills', 'Personal', 'Family')
+PRIORITY = {1: 'Now', 2: 'Soon', 3: 'Someday'}
+REPEATS = ('', 'weekly', 'monthly', 'quarterly', 'yearly')
+PAIR_TTL = 10 * 60
 
+app = Flask(__name__, static_folder=None)
+
+
+# --------------------------------------------------------------------------- database
 
 def get_db():
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=15)
     conn.row_factory = sqlite3.Row
     return conn
+
+
+def rows(cur):
+    return [dict(r) for r in cur.fetchall()]
 
 
 def init_db():
     os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
     conn = get_db()
-    conn.execute('''
-        CREATE TABLE IF NOT EXISTS state (
-            id INTEGER PRIMARY KEY DEFAULT 1,
-            data TEXT NOT NULL,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-    ''')
-    row = conn.execute('SELECT id FROM state WHERE id = 1').fetchone()
-    if not row:
-        conn.execute(
-            'INSERT INTO state (id, data) VALUES (1, ?)',
-            [json.dumps(DEFAULT_STATE)]
-        )
+    # The May 2026 board kept one JSON blob here; it is left as it was.
+    conn.execute('CREATE TABLE IF NOT EXISTS state (id INTEGER PRIMARY KEY DEFAULT 1, data TEXT NOT NULL, '
+                 'updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)')
+    conn.execute('''CREATE TABLE IF NOT EXISTS items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind TEXT NOT NULL DEFAULT 'do',
+        title TEXT NOT NULL,
+        notes TEXT,
+        priority INTEGER NOT NULL DEFAULT 2,
+        area TEXT,
+        store TEXT,
+        qty TEXT,
+        due_date TEXT,
+        repeat TEXT NOT NULL DEFAULT '',
+        before_leave INTEGER NOT NULL DEFAULT 0,
+        est_mins INTEGER,
+        status TEXT NOT NULL DEFAULT 'open',
+        review INTEGER NOT NULL DEFAULT 0,
+        done_at TEXT,
+        last_done TEXT,
+        source TEXT NOT NULL DEFAULT 'app',
+        source_id TEXT,
+        created_at TEXT,
+        updated_at TEXT)''')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_items_status ON items(status)')
+    conn.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_items_source ON items(source, source_id) '
+                 'WHERE source_id IS NOT NULL')
+    conn.execute('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)')
+    conn.execute('''CREATE TABLE IF NOT EXISTS tv_devices (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created_at TEXT, last_seen TEXT,
+        revoked INTEGER NOT NULL DEFAULT 0)''')
+    conn.execute('''CREATE TABLE IF NOT EXISTS tv_pairings (
+        pair_id TEXT PRIMARY KEY, code TEXT NOT NULL, secret_hash TEXT NOT NULL, created_at REAL NOT NULL,
+        device_id INTEGER)''')
     conn.commit()
     conn.close()
 
 
-@app.route('/')
-def index():
-    return send_from_directory('static', 'index.html')
+def now_local():
+    return datetime.now(TZ)
 
+
+def stamp():
+    return now_local().isoformat(timespec='seconds')
+
+
+# --------------------------------------------------------------------------- login
+
+def _password():
+    return (os.environ.get('BOARD_PASSWORD') or '').strip()
+
+
+def login_on():
+    return bool(_password())
+
+
+def _signer():
+    pw = _password()
+    if not pw:
+        return None
+    key = hashlib.sha256(('board|' + (os.environ.get('BOARD_SECRET') or '') + '|' + pw).encode()).digest()
+    return URLSafeTimedSerializer(key, salt='board-login-v1')
+
+
+def set_login(resp, payload):
+    s = _signer()
+    if s:
+        resp.set_cookie(COOKIE, s.dumps(payload), max_age=COOKIE_AGE, httponly=True, samesite='Lax',
+                        secure=request.headers.get('X-Forwarded-Proto', request.scheme) == 'https', path='/')
+    return resp
+
+
+def who():
+    """{'role': 'owner'} | {'role': 'tv', 'id', 'name'} | None."""
+    if not login_on():
+        return {'role': 'owner'}
+    s = _signer()
+    try:
+        payload = s.loads(request.cookies.get(COOKIE) or '', max_age=COOKIE_AGE)
+    except (BadSignature, SignatureExpired):
+        payload = None
+    if isinstance(payload, dict):
+        if payload.get('u') == 'owner':
+            return {'role': 'owner'}
+        if payload.get('u') == 'tv':
+            conn = get_db()
+            try:
+                row = conn.execute('SELECT * FROM tv_devices WHERE id = ? AND revoked = 0',
+                                   (int(payload.get('id') or 0),)).fetchone()
+                if row:
+                    if (row['last_seen'] or '')[:16] != stamp()[:16]:
+                        conn.execute('UPDATE tv_devices SET last_seen = ? WHERE id = ?', (stamp(), row['id']))
+                        conn.commit()
+                    return {'role': 'tv', 'id': row['id'], 'name': row['name']}
+            finally:
+                conn.close()
+    token = (os.environ.get('BOARD_API_TOKEN') or '').strip()       # scripts and Claude sessions
+    sent = request.headers.get('Authorization', '')
+    if token and sent.lower().startswith('bearer ') and hmac.compare_digest(sent[7:].strip(), token):
+        return {'role': 'owner'}
+    return None
+
+
+OPEN_API = ('/api/login', '/api/logout', '/api/me', '/api/pair/start', '/api/pair/poll')
+# What a paired TV may call. It can read the board and tick things off; it cannot delete,
+# change settings or connect another TV.
+TV_ALLOWED = (('GET', '/api/board'), ('GET', '/api/items'), ('POST', '/api/items'), ('POST', '/api/quick'))
+TV_DONE = re.compile(r'^/api/items/\d+/done$')
+
+
+@app.before_request
+def gate():
+    path = request.path
+    if not path.startswith('/api/') or path in OPEN_API or request.method == 'OPTIONS':
+        return None
+    p = who()
+    if not p:
+        r = jsonify({'error': 'login required'})
+        r.status_code = 401
+        r.headers['X-Login-Required'] = '1'
+        return r
+    if p['role'] == 'tv' and not ((request.method, path) in TV_ALLOWED
+                                  or (request.method == 'POST' and TV_DONE.match(path))):
+        return bad('The TV can only show the board and tick things off. Do that on the phone.', 403)
+    g.who = p
+    return None
+
+
+@app.after_request
+def no_store(resp):
+    if request.path.startswith('/api/'):
+        resp.headers['Cache-Control'] = 'no-store'
+    return resp
+
+
+def bad(msg, code=400):
+    r = jsonify({'error': msg})
+    r.status_code = code
+    return r
+
+
+_fails = {}
+
+
+@app.route('/api/login', methods=['POST'])
+def login():
+    if not login_on():
+        return jsonify({'ok': True, 'login': False})
+    ip = request.headers.get('X-Forwarded-For', request.remote_addr or '').split(',')[0].strip()
+    n, t = _fails.get(ip, (0, 0))
+    if n >= 10 and _time.time() - t < 600:
+        return bad('Too many wrong tries. Wait ten minutes.', 429)
+    pw = str((request.get_json(silent=True) or {}).get('password') or '')
+    if pw and hmac.compare_digest(pw.encode(), _password().encode()):
+        _fails.pop(ip, None)
+        return set_login(jsonify({'ok': True}), {'u': 'owner'})
+    _fails[ip] = (n + 1, _time.time())
+    _time.sleep(1)
+    return bad('That password is not right.', 401)
+
+
+@app.route('/api/logout', methods=['POST'])
+def logout():
+    r = jsonify({'ok': True})
+    r.delete_cookie(COOKIE, path='/')
+    return r
+
+
+@app.route('/api/me')
+def me():
+    p = who()
+    return jsonify({'login': login_on(), 'signed_in': bool(p), 'role': p and p['role'],
+                    'tv': p.get('name') if p and p['role'] == 'tv' else None})
+
+
+# --------------------------------------------------------------------------- items
+
+STORE_WORDS = {
+    'autozone': 'AutoZone', 'oreilly': "O'Reilly", "o'reilly": "O'Reilly", 'napa': 'NAPA',
+    'lowes': "Lowe's", "lowe's": "Lowe's", 'homedepot': 'Home Depot', 'hd': 'Home Depot', 'depot': 'Home Depot',
+    'walmart': 'Walmart', 'amazon': 'Amazon', 'ace': 'Ace', 'harps': "Harp's", "harp's": "Harp's",
+    'tractorsupply': 'Tractor Supply', 'tsc': 'Tractor Supply', 'rockauto': 'RockAuto',
+    'dollargeneral': 'Dollar General', 'dg': 'Dollar General', 'aldi': 'Aldi', 'sams': "Sam's Club",
+}
+
+
+def clean(data, partial=False):
+    out = {}
+    if 'kind' in data or not partial:
+        k = str(data.get('kind') or 'do').strip().lower()
+        if k not in KINDS:
+            raise ValueError('kind is "do" or "buy"')
+        out['kind'] = k
+    if 'title' in data or not partial:
+        t = re.sub(r'\s+', ' ', str(data.get('title') or '')).strip()
+        if not t:
+            raise ValueError('Say what it is')
+        out['title'] = t[:200]
+    if 'priority' in data or not partial:
+        try:
+            out['priority'] = min(3, max(1, int(data.get('priority') or 2)))
+        except (TypeError, ValueError):
+            raise ValueError('priority is 1 (now), 2 (soon) or 3 (someday)')
+    if 'area' in data:
+        a = str(data.get('area') or '').strip()
+        out['area'] = next((x for x in AREAS if x.lower() == a.lower()), a[:30].title() or None)
+    if 'store' in data:
+        s = str(data.get('store') or '').strip()
+        out['store'] = STORE_WORDS.get(s.lower().replace(' ', ''), s[:60]) or None
+    for key, n in (('notes', 3000), ('qty', 30)):
+        if key in data:
+            out[key] = str(data.get(key) or '').strip()[:n] or None
+    if 'due_date' in data:
+        v = str(data.get('due_date') or '').strip()[:10]
+        if v:
+            try:
+                date.fromisoformat(v)
+            except ValueError:
+                raise ValueError('due_date is YYYY-MM-DD')
+        out['due_date'] = v or None
+    if 'repeat' in data:
+        r = str(data.get('repeat') or '').strip().lower()
+        if r not in REPEATS:
+            raise ValueError('repeat is weekly, monthly, quarterly or yearly')
+        out['repeat'] = r
+    if 'est_mins' in data:
+        try:
+            out['est_mins'] = max(0, int(data.get('est_mins'))) if data.get('est_mins') not in (None, '') else None
+        except (TypeError, ValueError):
+            raise ValueError('est_mins is a number of minutes')
+    for flag in ('before_leave', 'review'):
+        if flag in data:
+            out[flag] = 1 if data.get(flag) in (True, 1, '1', 'true', 'yes') else 0
+    return out
+
+
+_BUY = re.compile(r'^(buy|get|pick up|grab|order|need)\b[:,]?\s*', re.I)
+_DO = re.compile(r'^(do|todo|to do|task)\b[:,]?\s*', re.I)
+_DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
+
+
+def parse_quick(text, today=None):
+    """One line typed or said -> an item. Small and predictable:
+      "buy 2 brake pads @autozone !"         buy, qty 2, AutoZone, now
+      "pay the propane bill monthly friday"  do, repeats monthly, due Friday
+      "winterize crawlspace door #home ~"    do, Home, someday
+      !  now     ~ or someday  someday     ^ or "before I leave"  on the leaving list
+      #area   @store   today / tomorrow / a weekday   weekly / monthly / yearly
+    """
+    today = today or now_local().date()
+    t = ' ' + re.sub(r'\s+', ' ', str(text or '')).strip() + ' '
+    item = {'kind': 'do', 'priority': 2}
+
+    def take(pattern, flags=re.I):
+        nonlocal t
+        m = re.search(pattern, t, flags)
+        if m:
+            t = t[:m.start()] + ' ' + t[m.end():]
+        return m
+
+    m = take(r'\s@([\w\'.-]+)')
+    if m:
+        raw = m.group(1)
+        item['store'] = STORE_WORDS.get(raw.lower().replace('.', ''), raw.replace('_', ' ').replace('-', ' ').title())
+        item['kind'] = 'buy'
+    m = take(r'\s#(\w+)')
+    if m:
+        item['area'] = m.group(1)
+    if take(r'\s!{1,3}(?=\s)') or take(r'\b(urgent|asap)\b'):
+        item['priority'] = 1
+    if take(r'\s~(?=\s)') or take(r'\bsomeday\b'):
+        item['priority'] = 3
+    if take(r'\s\^(?=\s)') or take(r'\bbefore i (leave|go)\b'):
+        item['before_leave'] = 1
+    m = take(r'\b(every week|weekly|every month|monthly|every quarter|quarterly|every year|yearly|annually)\b')
+    if m:
+        w = m.group(1).lower()
+        item['repeat'] = ('weekly' if 'week' in w else 'monthly' if 'month' in w
+                          else 'quarterly' if 'quarter' in w else 'yearly')
+    if take(r'\btoday\b'):
+        item['due_date'] = today.isoformat()
+    elif take(r'\btomorrow\b'):
+        item['due_date'] = (today + timedelta(days=1)).isoformat()
+    else:
+        m = take(r'\b(by |on |this |next )?(' + '|'.join(_DAYS) + r')\b')
+        if m:
+            ahead = (_DAYS.index(m.group(2).lower()) - today.weekday()) % 7 or 7
+            if (m.group(1) or '').strip().lower() == 'next' and ahead < 7:
+                ahead += 7
+            item['due_date'] = (today + timedelta(days=ahead)).isoformat()
+    t = t.strip()
+    if _BUY.match(t):
+        item['kind'] = 'buy'
+        t = _BUY.sub('', t, count=1)
+    elif _DO.match(t):
+        t = _DO.sub('', t, count=1)
+    if item['kind'] == 'buy':
+        m = re.match(r'^(\d+(?:\.\d+)?)\s*(?:x\s+)?(.+)$', t, re.I)
+        if m:
+            item['qty'], t = m.group(1), m.group(2)
+    title = re.sub(r'\s+', ' ', t).strip(' ,.-')
+    item['title'] = title[:1].upper() + title[1:]
+    if 'area' not in item and re.search(r'\b(pay|bill|bills|invoice|renew|tax|taxes|insurance)\b', title, re.I):
+        item['area'] = 'Bills'
+    return item
+
+
+def next_due(due, repeat, today):
+    """The next date a repeating item comes round, after it was done today."""
+    base = date.fromisoformat(due) if due else today
+    step = {'weekly': 7}.get(repeat)
+    while True:
+        if step:
+            base = base + timedelta(days=step)
+        else:
+            months = {'monthly': 1, 'quarterly': 3, 'yearly': 12}[repeat]
+            y, m = divmod(base.month - 1 + months, 12)
+            y, m = base.year + y, m + 1
+            for d in (base.day, 30, 29, 28):
+                try:
+                    base = date(y, m, d)
+                    break
+                except ValueError:
+                    continue
+        if base > today:
+            return base.isoformat()
+
+
+ORDER = "priority, CASE WHEN due_date IS NULL THEN 1 ELSE 0 END, due_date, id"
+
+
+def list_items(conn, status='open'):
+    if status == 'done':
+        return rows(conn.execute("SELECT * FROM items WHERE status = 'done' ORDER BY done_at DESC LIMIT 200"))
+    if status == 'all':
+        return rows(conn.execute(f'SELECT * FROM items ORDER BY status, {ORDER} LIMIT 1000'))
+    return rows(conn.execute(f"SELECT * FROM items WHERE status = 'open' ORDER BY {ORDER}"))
+
+
+def add_item(conn, values, source='app', source_id=None):
+    vals = clean(values)
+    vals.update(source=source, created_at=stamp(), updated_at=stamp())
+    if source_id:
+        vals['source_id'] = str(source_id)
+    cur = conn.execute(f"INSERT INTO items ({', '.join(vals)}) VALUES ({','.join('?' * len(vals))})",
+                       list(vals.values()))
+    conn.commit()
+    return dict(conn.execute('SELECT * FROM items WHERE id = ?', (cur.lastrowid,)).fetchone())
+
+
+def mark_done(conn, iid, done=True):
+    row = conn.execute('SELECT * FROM items WHERE id = ?', (iid,)).fetchone()
+    if not row:
+        return None
+    today = now_local().date()
+    if done and row['repeat'] and row['status'] == 'open':
+        # A repeating item does not leave the list: it moves to its next date.
+        nd = next_due(row['due_date'], row['repeat'], today)
+        conn.execute('UPDATE items SET due_date = ?, last_done = ?, updated_at = ? WHERE id = ?',
+                     (nd, stamp(), stamp(), iid))
+        conn.commit()
+        return {'repeat': row['repeat'], 'next_due': nd, 'was_due': row['due_date']}
+    conn.execute('UPDATE items SET status = ?, done_at = ?, updated_at = ? WHERE id = ?',
+                 ('done' if done else 'open', stamp() if done else None, stamp(), iid))
+    conn.commit()
+    return {}
+
+
+@app.route('/api/items', methods=['GET'])
+def items_get():
+    status = request.args.get('status', 'open')
+    conn = get_db()
+    try:
+        stores = [r[0] for r in conn.execute("SELECT store FROM items WHERE store IS NOT NULL AND store != '' "
+                                             'GROUP BY store ORDER BY COUNT(*) DESC LIMIT 20')]
+        return jsonify({'items': list_items(conn, status if status in ('open', 'done', 'all') else 'open'),
+                        'areas': list(AREAS), 'repeats': list(REPEATS), 'stores': stores})
+    finally:
+        conn.close()
+
+
+@app.route('/api/items', methods=['POST'])
+def items_add():
+    conn = get_db()
+    try:
+        return jsonify({'ok': True, 'item': add_item(conn, request.get_json(silent=True) or {},
+                                                     source='tv' if g.who['role'] == 'tv' else 'app')})
+    except ValueError as e:
+        return bad(str(e))
+    finally:
+        conn.close()
+
+
+@app.route('/api/quick', methods=['POST'])
+def items_quick():
+    data = request.get_json(silent=True) or {}
+    item = parse_quick(data.get('text'))
+    for k in ('kind', 'priority', 'area', 'store', 'before_leave', 'due_date', 'repeat'):
+        if data.get(k) not in (None, ''):
+            item[k] = data[k]
+    conn = get_db()
+    try:
+        return jsonify({'ok': True, 'item': add_item(conn, item)})
+    except ValueError as e:
+        return bad(str(e))
+    finally:
+        conn.close()
+
+
+@app.route('/api/items/<int:iid>', methods=['PUT'])
+def items_edit(iid):
+    try:
+        vals = clean(request.get_json(silent=True) or {}, partial=True)
+    except ValueError as e:
+        return bad(str(e))
+    if not vals:
+        return bad('Nothing to change')
+    vals['updated_at'] = stamp()
+    conn = get_db()
+    try:
+        cur = conn.execute(f"UPDATE items SET {', '.join(k + ' = ?' for k in vals)} WHERE id = ?",
+                           list(vals.values()) + [iid])
+        conn.commit()
+        if not cur.rowcount:
+            return bad('No such item', 404)
+        return jsonify({'ok': True, 'item': dict(conn.execute('SELECT * FROM items WHERE id = ?', (iid,)).fetchone())})
+    finally:
+        conn.close()
+
+
+@app.route('/api/items/<int:iid>/done', methods=['POST'])
+def items_done(iid):
+    done = (request.get_json(silent=True) or {}).get('done', True) not in (False, 0, '0', 'false')
+    conn = get_db()
+    try:
+        out = mark_done(conn, iid, done)
+        if out is None:
+            return bad('No such item', 404)
+        return jsonify({'ok': True, 'done': done, **out})
+    finally:
+        conn.close()
+
+
+@app.route('/api/items/<int:iid>/undo-repeat', methods=['POST'])
+def items_undo_repeat(iid):
+    """Undo a tick on a repeating item: put its date back."""
+    was = (request.get_json(silent=True) or {}).get('was_due')
+    conn = get_db()
+    try:
+        conn.execute('UPDATE items SET due_date = ?, updated_at = ? WHERE id = ?', (was or None, stamp(), iid))
+        conn.commit()
+        return jsonify({'ok': True})
+    finally:
+        conn.close()
+
+
+@app.route('/api/items/<int:iid>', methods=['DELETE'])
+def items_delete(iid):
+    conn = get_db()
+    try:
+        conn.execute('DELETE FROM items WHERE id = ?', (iid,))
+        conn.commit()
+        return jsonify({'ok': True})
+    finally:
+        conn.close()
+
+
+@app.route('/api/import', methods=['POST'])
+def items_import():
+    """A batch of items from elsewhere (the May board, a Keep export). Each carries a source and a
+    source_id, so sending the same batch twice adds nothing."""
+    data = request.get_json(silent=True) or {}
+    added, skipped, errors = 0, 0, []
+    conn = get_db()
+    try:
+        for it in data.get('items') or []:
+            src, sid = str(it.get('source') or 'import')[:30], it.get('source_id')
+            if sid and conn.execute('SELECT 1 FROM items WHERE source = ? AND source_id = ?', (src, str(sid))).fetchone():
+                skipped += 1
+                continue
+            try:
+                add_item(conn, it, source=src, source_id=sid)
+                added += 1
+            except ValueError as e:
+                errors.append(f"{it.get('title')!r}: {e}")
+        return jsonify({'added': added, 'skipped': skipped, 'errors': errors[:20]})
+    finally:
+        conn.close()
+
+
+# --------------------------------------------------------------------------- the TV's one answer
+
+_wx = {'at': 0, 'data': None}
+_wx_lock = threading.Lock()
+WMO = {0: 'Clear', 1: 'Mostly clear', 2: 'Partly cloudy', 3: 'Cloudy', 45: 'Fog', 48: 'Fog',
+       51: 'Light drizzle', 53: 'Drizzle', 55: 'Drizzle', 56: 'Freezing drizzle', 57: 'Freezing drizzle',
+       61: 'Light rain', 63: 'Rain', 65: 'Heavy rain', 66: 'Freezing rain', 67: 'Freezing rain',
+       71: 'Light snow', 73: 'Snow', 75: 'Heavy snow', 77: 'Snow', 80: 'Showers', 81: 'Showers',
+       82: 'Heavy showers', 85: 'Snow showers', 86: 'Snow showers', 95: 'Storms', 96: 'Storms', 99: 'Storms'}
+
+
+def weather():
+    """Open-Meteo: free, no key. Cached 15 minutes; the last good answer if it cannot be reached."""
+    with _wx_lock:
+        if _wx['data'] and _time.time() - _wx['at'] < 900:
+            return _wx['data']
+    url = ('https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f'
+           '&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m'
+           '&hourly=temperature_2m,precipitation_probability,weather_code'
+           '&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code,sunset'
+           '&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=America%%2FChicago&forecast_days=2') % HOME
+    try:
+        with urllib.request.urlopen(url, timeout=5) as r:
+            raw = json.loads(r.read().decode())
+        cur, d, h = raw['current'], raw['daily'], raw['hourly']
+        now_h = now_local().strftime('%Y-%m-%dT%H:00')
+        i0 = h['time'].index(now_h) if now_h in h['time'] else 0
+        data = {
+            'temp': round(cur['temperature_2m']), 'feels': round(cur['apparent_temperature']),
+            'sky': WMO.get(cur['weather_code'], ''), 'wind': round(cur['wind_speed_10m']),
+            'high': round(d['temperature_2m_max'][0]), 'low': round(d['temperature_2m_min'][0]),
+            'rain': d['precipitation_probability_max'][0], 'sunset': (d.get('sunset') or [''])[0][11:16],
+            'tomorrow': {'high': round(d['temperature_2m_max'][1]), 'low': round(d['temperature_2m_min'][1]),
+                         'rain': d['precipitation_probability_max'][1], 'sky': WMO.get(d['weather_code'][1], '')},
+            'hours': [{'t': h['time'][i][11:16], 'temp': round(h['temperature_2m'][i]),
+                       'rain': h['precipitation_probability'][i], 'sky': WMO.get(h['weather_code'][i], '')}
+                      for i in range(i0, min(i0 + 15, len(h['time'])), 3)],
+        }
+    except Exception:
+        return _wx['data']
+    with _wx_lock:
+        _wx['data'], _wx['at'] = data, _time.time()
+    return data
+
+
+@app.route('/api/board')
+def board():
+    conn = get_db()
+    try:
+        items = [i for i in list_items(conn, 'open') if not i['review']]
+        done_today = rows(conn.execute(
+            "SELECT id, kind, title FROM items WHERE (status = 'done' AND substr(done_at, 1, 10) = ?) "
+            'OR substr(last_done, 1, 10) = ? ORDER BY COALESCE(done_at, last_done) DESC LIMIT 30',
+            (now_local().date().isoformat(),) * 2))
+        review = conn.execute("SELECT COUNT(*) FROM items WHERE status = 'open' AND review = 1").fetchone()[0]
+        cal_url = setting(conn, 'calendar_url', '')
+        cal_ignore = setting(conn, 'calendar_ignore', CAL_IGNORE_DEFAULT)
+    finally:
+        conn.close()
+    events, cal_err = calendar_events(cal_url, cal_ignore) if cal_url else (None, None)
+    return jsonify({'now': stamp(), 'today': now_local().date().isoformat(), 'weather': weather(),
+                    'calendar': events, 'calendar_error': cal_err, 'calendar_linked': bool(cal_url),
+                    'items': items, 'done_today': done_today, 'review_waiting': review,
+                    'tv': g.who.get('name') if g.who['role'] == 'tv' else None})
+
+
+# --------------------------------------------------------------------------- Google Calendar (read only)
+# The calendar's "secret address in iCal format" (Google Calendar -> Settings -> the calendar ->
+# Integrate calendar). Read only, no Google sign-in, nothing written back. Kept in the database,
+# never in this public repo.
+
+def setting(conn, key, default=None):
+    row = conn.execute('SELECT value FROM settings WHERE key = ?', (key,)).fetchone()
+    return row[0] if row else default
+
+
+def set_setting(conn, key, value):
+    conn.execute('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+                 (key, value))
+    conn.commit()
+
+
+_cal = {'url': None, 'at': 0, 'events': None, 'error': None}
+_cal_lock = threading.Lock()
+CAL_IGNORE_DEFAULT = 'unavailable, blocked time, busy'
+
+
+def calendar_events(url, ignore, days=7):
+    """Events from now to `days` ahead, cached 10 minutes. (events, error)."""
+    with _cal_lock:
+        if _cal['url'] == url and _time.time() - _cal['at'] < 600:
+            return _cal['events'], _cal['error']
+    events, err = [], None
+    try:
+        import icalendar
+        import recurring_ical_events
+        req = urllib.request.Request(url.replace('webcal://', 'https://'), headers={'User-Agent': 'ActionBoard/1'})
+        with urllib.request.urlopen(req, timeout=8) as r:
+            cal = icalendar.Calendar.from_ical(r.read())
+        start = datetime(now_local().year, now_local().month, now_local().day, tzinfo=TZ)
+        skip = [w.strip().lower() for w in (ignore or '').split(',') if w.strip()]
+        for ev in recurring_ical_events.of(cal).between(start, start + timedelta(days=days + 1)):
+            title = str(ev.get('SUMMARY') or '').strip()
+            if not title or any(w in title.lower() for w in skip):
+                continue
+            s, e = ev.get('DTSTART').dt, ev.get('DTEND').dt if ev.get('DTEND') else None
+            all_day = not isinstance(s, datetime)
+            if all_day:
+                sd = s
+                st = None
+            else:
+                st = (s if s.tzinfo else s.replace(tzinfo=TZ)).astimezone(TZ)
+                sd = st.date()
+                if e is not None and isinstance(e, datetime):
+                    en = (e if e.tzinfo else e.replace(tzinfo=TZ)).astimezone(TZ)
+                    if en < now_local():
+                        continue
+            events.append({'date': sd.isoformat(), 'time': st.strftime('%-I:%M %p') if st else None,
+                           'sort': st.isoformat() if st else sd.isoformat(), 'title': title[:120],
+                           'where': str(ev.get('LOCATION') or '').strip()[:120] or None, 'all_day': all_day})
+        events.sort(key=lambda x: (x['date'], not x['all_day'], x['sort']))
+    except Exception as ex:
+        err = f'Could not read the calendar ({ex.__class__.__name__})'
+        events = _cal['events'] if _cal['url'] == url else None
+    with _cal_lock:
+        _cal.update(url=url, at=_time.time(), events=events, error=err)
+    return events, err
+
+
+@app.route('/api/settings', methods=['GET', 'POST'])
+def settings_route():
+    if g.who['role'] != 'owner':
+        return bad('Phone only', 403)
+    conn = get_db()
+    try:
+        if request.method == 'POST':
+            data = request.get_json(silent=True) or {}
+            if 'calendar_url' in data:
+                u = str(data.get('calendar_url') or '').strip()
+                if u and not re.match(r'^(https|webcal)://', u, re.I):
+                    return bad('Paste the address that starts with https://calendar.google.com/...')
+                set_setting(conn, 'calendar_url', u)
+                _cal['at'] = 0
+            if 'calendar_ignore' in data:
+                set_setting(conn, 'calendar_ignore', str(data.get('calendar_ignore') or '')[:300])
+                _cal['at'] = 0
+        url = setting(conn, 'calendar_url', '')
+        return jsonify({'calendar_linked': bool(url),
+                        'calendar_hint': (url[:38] + '...') if url else '',
+                        'calendar_ignore': setting(conn, 'calendar_ignore', CAL_IGNORE_DEFAULT)})
+    finally:
+        conn.close()
+
+
+# --------------------------------------------------------------------------- connecting a TV
+
+def _h(s):
+    return hashlib.sha256(('board-tv|' + s).encode()).hexdigest()
+
+
+@app.route('/api/pair/start', methods=['POST'])
+def pair_start():
+    if not login_on():
+        return jsonify({'open': True})        # no login yet: the TV just shows the board
+    conn = get_db()
+    try:
+        conn.execute('DELETE FROM tv_pairings WHERE created_at < ?', (_time.time() - PAIR_TTL,))
+        if conn.execute('SELECT COUNT(*) FROM tv_pairings WHERE device_id IS NULL').fetchone()[0] >= 30:
+            conn.commit()
+            return bad('Too many TVs waiting for a code. Try again in a few minutes.', 429)
+        taken = {r[0] for r in conn.execute('SELECT code FROM tv_pairings')}
+        code = next(c for c in (f'{secrets.randbelow(1000000):06d}' for _ in range(100)) if c not in taken)
+        pair_id, secret = secrets.token_urlsafe(12), secrets.token_urlsafe(24)
+        conn.execute('INSERT INTO tv_pairings (pair_id, code, secret_hash, created_at) VALUES (?, ?, ?, ?)',
+                     (pair_id, code, _h(secret), _time.time()))
+        conn.commit()
+        return jsonify({'pair_id': pair_id, 'secret': secret, 'code': code, 'expires_in': PAIR_TTL})
+    finally:
+        conn.close()
+
+
+@app.route('/api/pair/poll', methods=['POST'])
+def pair_poll():
+    data = request.get_json(silent=True) or {}
+    conn = get_db()
+    try:
+        row = conn.execute('SELECT * FROM tv_pairings WHERE pair_id = ?', (str(data.get('pair_id') or ''),)).fetchone()
+        if (not row or _time.time() - row['created_at'] > PAIR_TTL
+                or not hmac.compare_digest(row['secret_hash'], _h(str(data.get('secret') or '')))):
+            return jsonify({'paired': False, 'expired': True})
+        if not row['device_id']:
+            return jsonify({'paired': False})
+        conn.execute('DELETE FROM tv_pairings WHERE pair_id = ?', (row['pair_id'],))
+        conn.commit()
+        return set_login(jsonify({'paired': True}), {'u': 'tv', 'id': row['device_id']})
+    finally:
+        conn.close()
+
+
+@app.route('/api/tv/approve', methods=['POST'])
+def tv_approve():
+    data = request.get_json(silent=True) or {}
+    code = re.sub(r'\D', '', str(data.get('code') or ''))
+    conn = get_db()
+    try:
+        row = conn.execute('SELECT * FROM tv_pairings WHERE code = ? AND device_id IS NULL AND created_at > ?',
+                           (code, _time.time() - PAIR_TTL)).fetchone()
+        if not row:
+            return bad('That code is not on a TV right now. Check the number, or reopen the TV app for a new one.', 404)
+        cur = conn.execute('INSERT INTO tv_devices (name, created_at) VALUES (?, ?)',
+                           ((str(data.get('name') or '').strip() or 'TV')[:40], stamp()))
+        conn.execute('UPDATE tv_pairings SET device_id = ? WHERE pair_id = ?', (cur.lastrowid, row['pair_id']))
+        conn.commit()
+        return jsonify({'ok': True, 'device_id': cur.lastrowid})
+    finally:
+        conn.close()
+
+
+@app.route('/api/tv/devices')
+def tv_devices():
+    conn = get_db()
+    try:
+        return jsonify({'devices': rows(conn.execute(
+            'SELECT id, name, created_at, last_seen FROM tv_devices WHERE revoked = 0 ORDER BY id'))})
+    finally:
+        conn.close()
+
+
+@app.route('/api/tv/devices/<int:did>/revoke', methods=['POST'])
+def tv_revoke(did):
+    conn = get_db()
+    try:
+        conn.execute('UPDATE tv_devices SET revoked = 1 WHERE id = ?', (did,))
+        conn.commit()
+        return jsonify({'ok': True})
+    finally:
+        conn.close()
+
+
+# --------------------------------------------------------------------------- pages
 
 @app.route('/health')
 def health():
-    return jsonify({"status": "ok"})
+    return jsonify({'status': 'ok'})
 
 
-@app.route('/api/state', methods=['GET'])
-def get_state():
-    conn = get_db()
-    row = conn.execute('SELECT data FROM state WHERE id = 1').fetchone()
-    conn.close()
-    if row:
-        return jsonify(json.loads(row['data']))
-    return jsonify(DEFAULT_STATE)
+@app.route('/')
+def page_phone():
+    return _page('index.html')
 
 
-@app.route('/api/state', methods=['POST'])
-def set_state():
-    data = request.get_json()
-    if not data:
-        return jsonify({"error": "No data"}), 400
-    conn = get_db()
-    conn.execute(
-        'INSERT OR REPLACE INTO state (id, data, updated_at) VALUES (1, ?, CURRENT_TIMESTAMP)',
-        [json.dumps(data)]
-    )
-    conn.commit()
-    conn.close()
-    return jsonify({"status": "saved"})
+@app.route('/tv')
+def page_tv():
+    return _page('tv.html')
 
+
+def _page(name):
+    r = send_from_directory(STATIC, name)
+    r.headers['Cache-Control'] = 'no-cache'
+    return r
+
+
+@app.route('/<path:path>')
+def static_files(path):
+    full = os.path.join(STATIC, path)
+    if os.path.isfile(full):
+        r = send_from_directory(STATIC, path)
+        if path in ('sw.js', 'manifest.json') or path.endswith('.html'):
+            r.headers['Cache-Control'] = 'no-cache'
+        return r
+    if path.startswith('static/') and os.path.isfile(os.path.join(STATIC, path[7:])):
+        return send_from_directory(STATIC, path[7:])      # the May board's old links
+    return bad('Not found', 404)
+
+
+init_db()
 
 if __name__ == '__main__':
-    init_db()
-    port = int(os.environ.get('PORT', 5000))
-    app.run(host='0.0.0.0', port=port)
+    app.run(host='0.0.0.0', port=int(os.environ.get('PORT', 5000)))
