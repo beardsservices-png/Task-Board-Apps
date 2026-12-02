@@ -219,8 +219,9 @@ def login():
     n, t = _fails.get(ip, (0, 0))
     if n >= 10 and _time.time() - t < 600:
         return bad('Too many wrong tries. Wait ten minutes.', 429)
-    pw = str((request.get_json(silent=True) or {}).get('password') or '')
-    if pw and hmac.compare_digest(pw.encode(), _password().encode()):
+    # Phones capitalize the first letter and copying brings spaces: neither should lock him out.
+    pw = str((request.get_json(silent=True) or {}).get('password') or '').strip().lower()
+    if pw and hmac.compare_digest(pw.encode(), _password().lower().encode()):
         _fails.pop(ip, None)
         return set_login(jsonify({'ok': True}), {'u': 'owner'})
     _fails[ip] = (n + 1, _time.time())

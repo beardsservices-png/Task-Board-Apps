@@ -138,7 +138,9 @@ function dueWords(iso) {
 function showLogin(msg) {
   $('#app').innerHTML = `<div class="login"><h1>Action Board</h1>
     <p style="color:var(--muted)">Sign in once on this phone.</p>
-    <input id="pw" type="password" placeholder="Password" autocomplete="current-password">
+    <div style="position:relative"><input id="pw" type="password" placeholder="Password" autocomplete="current-password"
+      autocapitalize="off" autocorrect="off" spellcheck="false" style="padding-right:52px">
+      <button type="button" id="eye" aria-label="Show password" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:0;font-size:22px;padding:8px">👁</button></div>
     <div class="err" id="lerr">${esc(msg || '')}</div>
     <button class="btn main" id="lgo">Sign in</button></div>`;
   const go = async () => {
@@ -146,6 +148,7 @@ function showLogin(msg) {
     catch (e) { if (e.message !== 'login') $('#lerr').textContent = e.message; }
   };
   $('#lgo').onclick = go;
+  $('#eye').onclick = () => { const f = $('#pw'); f.type = f.type === 'password' ? 'text' : 'password'; $('#eye').style.opacity = f.type === 'text' ? .5 : 1; f.focus(); };
   $('#pw').onkeydown = e => { if (e.key === 'Enter') go(); };
   $('#pw').focus();
 }

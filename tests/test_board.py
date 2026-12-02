@@ -28,6 +28,7 @@ check('a late repeat skips to the next one in the future', S.next_due('2026-01-0
 c = S.app.test_client()
 check('no login, no list', c.get('/api/items').status_code == 401)
 check('wrong password refused', c.post('/api/login', json={'password': 'no'}).status_code == 401)
+check('a capital first letter and spaces still sign in', S.app.test_client().post('/api/login', json={'password': ' Pw '}).status_code == 200)
 check('right password signs in', c.post('/api/login', json={'password': 'pw'}).status_code == 200)
 r = c.post('/api/quick', json={'text': 'pay water bill monthly'}).get_json()['item']
 done = c.post(f"/api/items/{r['id']}/done", json={'done': True}).get_json()
