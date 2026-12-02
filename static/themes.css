@@ -1,0 +1,41 @@
+/* Themes for the phone and the TV. Brian picks one on the phone (Settings -> Look); the TV follows.
+   Every color the pages use is one of these variables, so a theme is just this list. */
+:root, [data-theme="graphite"] {
+  --bg:#16181b; --bgimg:none; --panel:#1f2226; --panel2:#272b30; --line:#33383f; --text:#ecebe6; --muted:#9ba0a7;
+  --accent:#e3a23b; --onaccent:#1b1406; --now:#e3a23b; --soon:#6fa8dc; --someday:#7d848c; --ok:#6cbf7a; --late:#e0895a;
+  --focus:#ffd27a; --focusbg:#2a2618; --tip:#262a2f;
+}
+[data-theme="workshop"] {
+  --bg:#1c140e; --bgimg:radial-gradient(ellipse at 20% 0%, #2d2015 0%, transparent 60%), radial-gradient(ellipse at 100% 100%, #261a10 0%, transparent 55%);
+  --panel:#2a1f16; --panel2:#352819; --line:#4a3a2b; --text:#f4eadc; --muted:#bba68e;
+  --accent:#d99a3a; --onaccent:#1e1206; --now:#e3a446; --soon:#93bfa2; --someday:#8d7c69; --ok:#a2c97c; --late:#e5825a;
+  --focus:#ffd27a; --focusbg:#3e2e1b; --tip:#33261a;
+}
+[data-theme="lake"] {
+  --bg:#0a1c29; --bgimg:linear-gradient(170deg, #0d2738 0%, #0a1c29 55%, #091620 100%);
+  --panel:#11303f; --panel2:#183c4d; --line:#25495b; --text:#e9f2f3; --muted:#8fb1bc;
+  --accent:#f2a65a; --onaccent:#2a1404; --now:#f2a65a; --soon:#5ec6cb; --someday:#6f909b; --ok:#7fd49b; --late:#ff8b6c;
+  --focus:#ffd59a; --focusbg:#20475a; --tip:#163949;
+}
+[data-theme="forest"] {
+  --bg:#0e1913; --bgimg:radial-gradient(ellipse at 0% 0%, #17291e 0%, transparent 60%);
+  --panel:#15261c; --panel2:#1e3227; --line:#2c4535; --text:#eef2e5; --muted:#a0b4a3;
+  --accent:#d8b45a; --onaccent:#1c1505; --now:#dbb65c; --soon:#80b8d6; --someday:#7e9083; --ok:#9bd37b; --late:#e48b5d;
+  --focus:#f3dc8a; --focusbg:#293a24; --tip:#1c2f23;
+}
+[data-theme="blueprint"] {
+  --bg:#0c3157;
+  --bgimg:linear-gradient(rgba(255,255,255,.07) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.07) 1px, transparent 1px),
+          linear-gradient(rgba(255,255,255,.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.03) 1px, transparent 1px);
+  --bgsize:48px 48px, 48px 48px, 12px 12px, 12px 12px;
+  --panel:#0f3c69; --panel2:#154a80; --line:#3a6a9c; --text:#f4f8ff; --muted:#a9c2de;
+  --accent:#ffd35c; --onaccent:#1a1400; --now:#ffd35c; --soon:#8fd1ff; --someday:#8ba5c3; --ok:#9be4a7; --late:#ffa184;
+  --focus:#ffe08a; --focusbg:#1d5590; --tip:#13467a;
+}
+[data-theme="sunrise"] {
+  --bg:#f5eee3; --bgimg:linear-gradient(180deg, #fbf4ea 0%, #f2e8da 100%);
+  --panel:#fffaf3; --panel2:#efe5d5; --line:#e0d2bd; --text:#2b2118; --muted:#7c6a58;
+  --accent:#c4602b; --onaccent:#ffffff; --now:#c4602b; --soon:#2c7cad; --someday:#a59683; --ok:#3a9452; --late:#bf4228;
+  --focus:#c4602b; --focusbg:#fbe2cd; --tip:#f4e5d0;
+}
+body { background-color: var(--bg); background-image: var(--bgimg); background-size: var(--bgsize, auto); background-attachment: fixed; }

@@ -5,15 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Board on the TV</title>
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/themes.css">
 <style>
 /* Laid out for a 16:9 TV. 1rem = 1/60 of the screen width (16px on the Hisense's 960 x 540),
    so it fills any TV the same way. Calm on purpose: no red, no flashing. */
-:root{--bg:#121417;--panel:#1b1e22;--line:#2b3036;--text:#eceae4;--muted:#8f959c;--accent:#e3a23b;
-  --now:#e3a23b;--soon:#6fa8dc;--someday:#6f767e;--ok:#6cbf7a;--late:#e0895a;--focus:#ffd27a}
 html{font-size:calc(1.6667vw * var(--scale, 1))}
 @media (min-aspect-ratio:16/9){html{font-size:calc(2.963vh * var(--scale, 1))}}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--text);overflow:hidden;
+html,body{margin:0;height:100%;color:var(--text);overflow:hidden;
   font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.25}
 body{transition:opacity 2s}
 body.night{opacity:.5}
@@ -63,15 +62,15 @@ body.night{opacity:.5}
 .it .m.late{color:var(--late)} .it .m.today{color:var(--accent)}
 .it.done .t{text-decoration:line-through;color:var(--muted)}
 .it.done .b{background:var(--ok)}
-.it:focus{outline:none;border-color:var(--focus);background:#2a2618}
+.it:focus{outline:none;border-color:var(--focus);background:var(--focusbg)}
 .more{font-size:.8rem;color:var(--muted);margin-top:.3rem}
 .ev{display:flex;gap:.7rem;padding:.3rem 0;font-size:.95rem}
 .ev .when{flex:0 0 3.9rem;color:var(--muted);font-size:.85rem;padding-top:.08rem}
 .ev .what{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tip{font-size:.92rem;padding:.45rem .7rem;border-radius:.55rem;background:#24262a;margin-bottom:.4rem;line-height:1.35}
+.tip{font-size:.92rem;padding:.45rem .7rem;border-radius:.55rem;background:var(--tip);margin-bottom:.4rem;line-height:1.35}
 .out{display:flex;align-items:center;justify-content:center;gap:.5rem;border:.12rem solid var(--line);border-radius:.6rem;padding:.5rem;
   font-size:.95rem;color:var(--muted);margin-top:auto}
-.out:focus{outline:none;border-color:var(--focus);color:var(--text);background:#2a2618}
+.out:focus{outline:none;border-color:var(--focus);color:var(--text);background:var(--focusbg)}
 .store{display:flex;justify-content:space-between;color:var(--muted)}
 .quiet{color:var(--muted);font-size:.95rem;padding:.3rem 0}
 /* bottom */
@@ -79,7 +78,7 @@ body.night{opacity:.5}
 .foot .ok{color:var(--ok)}
 .foot .r{margin-left:auto}
 /* overlays */
-.over{position:absolute;inset:0;background:var(--bg);display:none;padding:2rem 3rem;flex-direction:column}
+.over{position:absolute;inset:0;background-color:var(--bg);background-image:var(--bgimg);background-size:var(--bgsize,auto);display:none;padding:2rem 3rem;flex-direction:column}
 .over.on{display:flex}
 .over h1{font-size:2.4rem;font-weight:400;margin:0 0 .4rem}
 .over .sub{color:var(--muted);font-size:1.1rem;margin-bottom:1.2rem}
@@ -122,6 +121,7 @@ async function load() {
   if (r.status === 401) return PREVIEW ? null : startPair();
   if (!r.ok) return offline();
   D = await r.json(); lastOk = Date.now();
+  if (D.theme && !previewTheme) document.documentElement.dataset.theme = D.theme;
   $('#pair').classList.remove('on'); $('#board').style.display = '';
   if (Date.now() - focusAt > 25000) render();      // never redraw under the remote
   else pending = true;
@@ -177,7 +177,7 @@ const SIZE_W = {1: 1, 2: 1.35, 3: 1.85};      // column width, and a panel's sha
 const SIZE_H = {1: 8, 2: 10.5, 3: 13.5};     // bottom strip height (rem)
 const WEEK_ROWS = {1: 2, 2: 4, 3: 6};
 const SCALE = {small: 0.88, normal: 1, large: 1.14, huge: 1.3};
-let previewLayout = null;
+let previewLayout = null, previewTheme = null;
 function layout() { return previewLayout || (D && D.layout) || {header: {clock: true, weather: true, hours: true}, panels: []}; }
 
 const PANEL = {
@@ -280,10 +280,12 @@ function trim(sel) {
     if (!n || n.tagName === 'H3' || n.classList.contains('more') || n.classList.contains('out')) h.remove();
   });
   let gone = 0, more = null;
+  // A weather tip gives way before his own items do (keeping at least one tip if nothing else is left).
+  while (over() && rows().length && col.querySelector('.tip')) [...col.querySelectorAll('.tip')].pop().remove();
   while (over()) {
     const r = rows(), last = r[r.length - 1];
     if (last) { last.remove(); gone++; orphans(); }
-    else { const t = [...col.querySelectorAll('.tip')].pop(); if (!t) break; t.remove(); continue; }
+    else break;
     if (!more) {
       more = document.createElement('div'); more.className = 'more';
       const out = col.querySelector('.out'); out ? col.insertBefore(more, out) : col.appendChild(more);
@@ -442,8 +444,9 @@ function toast(m) { $('#toast').textContent = m; $('#toast').classList.add('on')
 
 const PREVIEW = /[?&]preview=1/.test(location.search);
 window.addEventListener('message', e => {
-  if (e.origin !== location.origin || !e.data || !e.data.layout) return;
-  previewLayout = e.data.layout; focusAt = 0; render();
+  if (e.origin !== location.origin || !e.data) return;
+  if (e.data.theme) { previewTheme = e.data.theme; document.documentElement.dataset.theme = e.data.theme; }
+  if (e.data.layout) { previewLayout = e.data.layout; focusAt = 0; render(); }
 });
 setInterval(() => { if (D) renderTop(); }, 15000);
 setInterval(() => { if (!pairing) load(); }, 60000);

@@ -444,6 +444,7 @@ def items_get():
         stores = [r[0] for r in conn.execute("SELECT store FROM items WHERE store IS NOT NULL AND store != '' "
                                              'GROUP BY store ORDER BY COUNT(*) DESC LIMIT 20')]
         return jsonify({'items': list_items(conn, status if status in ('open', 'done', 'all') else 'open'),
+                        'theme': setting(conn, 'theme', 'graphite'),
                         'areas': list(AREAS), 'repeats': list(REPEATS), 'stores': stores})
     finally:
         conn.close()
@@ -616,6 +617,7 @@ def board():
         cal_url = setting(conn, 'calendar_url', '')
         cal_ignore = setting(conn, 'calendar_ignore', CAL_IGNORE_DEFAULT)
         layout = tv_layout(conn)
+        theme = setting(conn, 'theme', 'graphite')
         week_ago = (now_local() - timedelta(days=7)).isoformat(timespec='seconds')
         done_week = rows(conn.execute(
             "SELECT id, kind, title, COALESCE(done_at, last_done) AS at FROM items "
@@ -626,7 +628,7 @@ def board():
     events, cal_err = calendar_events(cal_url, cal_ignore) if cal_url else (None, None)
     return jsonify({'now': stamp(), 'today': now_local().date().isoformat(), 'weather': weather(),
                     'calendar': events, 'calendar_error': cal_err, 'calendar_linked': bool(cal_url),
-                    'items': items, 'done_today': done_today, 'done_week': done_week, 'layout': layout, 'review_waiting': review,
+                    'items': items, 'done_today': done_today, 'done_week': done_week, 'layout': layout, 'theme': theme, 'review_waiting': review,
                     'tv': g.who.get('name') if g.who['role'] == 'tv' else None})
 
 
@@ -696,6 +698,7 @@ def calendar_events(url, ignore, days=7):
 # The TV screen, arranged by Brian on the phone (Settings -> Arrange the TV). Each panel: shown or not,
 # which column (1-4) or the bottom strip, and a size (1 small, 2 medium, 3 large). Panels in one column
 # stack in list order.
+THEMES = ('graphite', 'workshop', 'lake', 'forest', 'blueprint', 'sunrise')
 PANELS = ('clock', 'leave', 'today', 'todo', 'buy', 'done', 'week')
 DEFAULT_LAYOUT = {
     'header': {'clock': True, 'weather': True, 'hours': True},
@@ -764,11 +767,15 @@ def settings_route():
                     set_setting(conn, 'tv_layout', json.dumps(clean_layout(lay)))
                 except (ValueError, TypeError) as e:
                     return bad(f'That layout could not be read ({e})')
+            if 'theme' in data:
+                if data['theme'] not in THEMES:
+                    return bad('Unknown theme')
+                set_setting(conn, 'theme', data['theme'])
             if 'calendar_ignore' in data:
                 set_setting(conn, 'calendar_ignore', str(data.get('calendar_ignore') or '')[:300])
                 _cal['at'] = 0
         url = setting(conn, 'calendar_url', '')
-        return jsonify({'tv_layout': tv_layout(conn), 'default_layout': DEFAULT_LAYOUT,
+        return jsonify({'theme': setting(conn, 'theme', 'graphite'), 'themes': list(THEMES), 'tv_layout': tv_layout(conn), 'default_layout': DEFAULT_LAYOUT,
                         'calendar_linked': bool(url),
                         'calendar_hint': (url[:38] + '...') if url else '',
                         'calendar_ignore': setting(conn, 'calendar_ignore', CAL_IGNORE_DEFAULT)})

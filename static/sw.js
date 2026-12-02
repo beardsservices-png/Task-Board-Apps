@@ -1,6 +1,6 @@
 // The app shell only. Never /api/: a stale list is worse than "no signal".
-const CACHE = 'board-v2';
-const SHELL = ['/', '/tv', '/manifest.json', '/icon.svg'];
+const CACHE = 'board-v3';
+const SHELL = ['/', '/tv', '/manifest.json', '/icon.svg', '/themes.css'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).catch(() => {}));
   self.skipWaiting();
