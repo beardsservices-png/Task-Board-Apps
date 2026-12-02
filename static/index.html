@@ -377,6 +377,9 @@ async function openSettings() {
       <button class="btn main" id="tvGo" style="width:100%">Connect</button>
       ${devs.devices.length ? `<div style="margin-top:12px">${devs.devices.map(d => `<div class="dev"><span>📺 ${esc(d.name)}<br><small style="color:var(--muted)">last seen ${esc((d.last_seen || 'never').replace('T', ' ').slice(0, 16))}</small></span><button class="btn" data-rev="${d.id}">Disconnect</button></div>`).join('')}</div>` : ''}
     </div>
+    <div class="card"><b>The TV screen</b>
+      <p style="margin-top:6px">Pick what shows, where, and how big. You see it change as you go.</p>
+      <button class="btn main" id="arrange" style="width:100%">Arrange the TV screen</button></div>
     <div class="card"><b>Google Calendar on the TV</b>
       <p style="margin-top:6px">${st.calendar_linked ? 'Linked ✓ (' + esc(st.calendar_hint) + ')' : 'Not linked yet.'} Read only: nothing is ever changed in your calendar.</p>
       <p>On a computer: Google Calendar → ⚙ Settings → your calendar → <i>Integrate calendar</i> → copy <b>Secret address in iCal format</b>, paste it here.</p>
@@ -388,6 +391,7 @@ async function openSettings() {
       <p style="margin:6px 0 0;line-height:1.6">“buy 2 brake pads @autozone !” → To buy, AutoZone, now<br>“pay the propane bill monthly friday” → repeats<br>“winterize crawlspace door #home ~” → someday<br>“furnace filter ^” → before I leave</p></div>
     <div class="actions"><button class="btn warn" id="out">Sign out of this phone</button></div>`);
   $('#x').onclick = closeSheet;
+  $('#arrange').onclick = () => openLayout(st.tv_layout, st.default_layout);
   $('#tvGo').onclick = async () => {
     try { await api('/api/tv/approve', {method: 'POST', body: {code: $('#tvCode').value, name: $('#tvName').value}}); toast('TV connected. It will show the board in a few seconds.'); closeSheet(); }
     catch (e) { $('#tvErr').textContent = e.message; }
@@ -403,6 +407,85 @@ async function openSettings() {
   };
   $('#calClear').onclick = async () => { await api('/api/settings', {method: 'POST', body: {calendar_url: ''}}); openSettings(); };
   $('#out').onclick = async () => { await api('/api/logout', {method: 'POST'}); location.reload(); };
+}
+
+// ---------- arranging the TV screen
+const PANEL_NAMES = {
+  leave: ['Before you go', 'Weather heads-up, your leaving list, the Heading out button'],
+  today: ['Today', 'Google Calendar today and coming up (or what is due, with no calendar)'],
+  todo: ['To do', 'Due now, then Now / Soon / Someday'],
+  buy: ['To buy', 'Grouped by store'],
+  done: ['Done this week', 'A running tally of what you knocked out'],
+  week: ['Next 7 days', 'Calendar and due dates, a day each (best as the bottom strip)'],
+  clock: ['Big clock', 'Large time, date and weather'],
+};
+const P = (id, on, col, size) => ({id, on, col, size});
+const PRESETS = {
+  'Lists': {panels: [P('leave', 1, 1, 2), P('today', 1, 1, 2), P('todo', 1, 2, 3), P('buy', 1, 3, 2), P('done', 0, 3, 1), P('week', 0, 'bottom', 2), P('clock', 0, 1, 2)], header: {clock: true, weather: true, hours: true}},
+  'Today first': {panels: [P('today', 1, 1, 3), P('leave', 1, 1, 1), P('todo', 1, 2, 2), P('buy', 1, 3, 1), P('week', 1, 'bottom', 1), P('done', 0, 3, 1), P('clock', 0, 1, 2)], header: {clock: true, weather: true, hours: true}},
+  'Clock big': {panels: [P('clock', 1, 1, 3), P('todo', 1, 2, 2), P('buy', 1, 2, 1), P('leave', 0, 1, 1), P('today', 0, 1, 1), P('done', 0, 2, 1), P('week', 0, 'bottom', 1)], header: {clock: false, weather: false, hours: false}},
+  'Everything': {panels: [P('leave', 1, 1, 1), P('today', 1, 1, 2), P('todo', 1, 2, 3), P('buy', 1, 3, 2), P('done', 1, 3, 1), P('week', 1, 'bottom', 1), P('clock', 0, 1, 2)], header: {clock: true, weather: true, hours: true}, text: 'small'},
+};
+
+function openLayout(current, deflt) {
+  let L = JSON.parse(JSON.stringify(current || deflt));
+  openSheet(`<h3><span>The TV screen</span><button class="icon" id="x">✕</button></h3>
+    <div id="pvBox" style="position:relative;width:100%;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:#121417">
+      <iframe id="pv" src="/tv?preview=1" style="position:absolute;left:0;top:0;width:960px;height:540px;border:0;transform-origin:0 0;pointer-events:none" tabindex="-1"></iframe></div>
+    <p class="hint">Preview of the TV. Nothing changes on the TV until you save.</p>
+    <label class="f">Start from</label><div class="rv" id="presets">${Object.keys(PRESETS).map(k => `<button data-pre="${k}">${k}</button>`).join('')}</div>
+    <div id="lay"></div>
+    <div class="actions"><button class="btn" id="lDef">Back to normal</button><button class="btn main" id="lSave">Save to the TV</button></div>`);
+  const box = $('#pvBox'), fr = $('#pv');
+  const fit = () => { const w = box.clientWidth; box.style.height = (w * 540 / 960) + 'px'; fr.style.transform = `scale(${w / 960})`; };
+  fit(); window.addEventListener('resize', fit);
+  const send = () => { try { fr.contentWindow.postMessage({layout: L}, location.origin); } catch (e) {} };
+  fr.onload = () => setTimeout(send, 300);
+  $('#x').onclick = closeSheet;
+  $('#presets').querySelectorAll('[data-pre]').forEach(b => b.onclick = () => {
+    const pre = PRESETS[b.dataset.pre];
+    L = {...L, panels: JSON.parse(JSON.stringify(pre.panels)), header: {...pre.header}, text: pre.text || 'normal'}; draw(); send();
+  });
+  $('#lDef').onclick = () => { L = JSON.parse(JSON.stringify(deflt)); draw(); send(); };
+  $('#lSave').onclick = async () => {
+    try { await api('/api/settings', {method: 'POST', body: {tv_layout: L}}); toast('Saved. The TV changes within a minute.'); closeSheet(); }
+    catch (e) { toast(e.message); }
+  };
+  function draw() {
+    const h = L.header || {};
+    const tg = (k, label, on) => `<label class="toggle" style="margin-top:8px"><input type="checkbox" data-h="${k}" ${on ? 'checked' : ''}> ${label}</label>`;
+    $('#lay').innerHTML = `
+      <label class="f">Across the top</label>
+      ${tg('clock', 'Clock and date', h.clock !== false)}${tg('weather', 'Weather', h.weather !== false)}${tg('hours', 'Next few hours', h.hours !== false)}
+      ${`<label class="toggle" style="margin-top:8px"><input type="checkbox" id="night" ${L.night !== false ? 'checked' : ''}> Dim it 11 pm to 5 am</label>`}
+      <label class="f">Text size</label>${seg('text', [['small', 'Small'], ['normal', 'Normal'], ['large', 'Large'], ['huge', 'Huge']], L.text || 'normal')}
+      <label class="f">Sections (same column = stacked, top to bottom in this order)</label>
+      <div class="list">${L.panels.map((p, n) => `<div class="item" style="flex-direction:column;gap:8px;border-left-color:${p.on ? 'var(--accent)' : 'transparent'};opacity:${p.on ? 1 : .6}">
+        <div style="display:flex;gap:10px;align-items:center;width:100%">
+          <input type="checkbox" data-on="${n}" ${p.on ? 'checked' : ''} style="width:22px;height:22px;accent-color:var(--accent)">
+          <div style="flex:1;min-width:0"><div class="title">${PANEL_NAMES[p.id][0]}</div><div class="meta">${PANEL_NAMES[p.id][1]}</div></div>
+          <button class="icon" data-up="${n}" aria-label="Move up" ${n ? '' : 'disabled style="opacity:.3"'}>▲</button>
+          <button class="icon" data-dn="${n}" aria-label="Move down" ${n < L.panels.length - 1 ? '' : 'disabled style="opacity:.3"'}>▼</button></div>
+        ${p.on ? `<div class="row2" style="width:100%">
+          <select data-col="${n}">${[1, 2, 3, 4].map(c => `<option value="${c}" ${p.col == c ? 'selected' : ''}>Column ${c}</option>`).join('')}<option value="bottom" ${p.col === 'bottom' ? 'selected' : ''}>Strip along the bottom</option></select>
+          ${seg('size' + n, [[1, 'Small'], [2, 'Medium'], [3, 'Large']], p.size)}</div>` : ''}
+      </div>`).join('')}</div>`;
+    const lay = $('#lay');
+    lay.querySelectorAll('[data-h]').forEach(c => c.onchange = () => { L.header = {...L.header, [c.dataset.h]: c.checked}; send(); });
+    $('#night').onchange = e => { L.night = e.target.checked; send(); };
+    lay.querySelectorAll('.seg').forEach(sg => sg.querySelectorAll('button').forEach(b => b.onclick = () => {
+      sg.querySelectorAll('button').forEach(x => x.classList.remove('on')); b.classList.add('on');
+      const name = sg.dataset.seg;
+      if (name === 'text') L.text = b.dataset.v; else L.panels[+name.slice(4)].size = +b.dataset.v;
+      send();
+    }));
+    lay.querySelectorAll('[data-on]').forEach(c => c.onchange = () => { L.panels[+c.dataset.on].on = c.checked; draw(); send(); });
+    lay.querySelectorAll('[data-col]').forEach(c => c.onchange = () => { const v = c.value; L.panels[+c.dataset.col].col = v === 'bottom' ? v : +v; send(); });
+    const swap = (a, b) => { [L.panels[a], L.panels[b]] = [L.panels[b], L.panels[a]]; draw(); send(); };
+    lay.querySelectorAll('[data-up]').forEach(b => b.onclick = () => swap(+b.dataset.up, +b.dataset.up - 1));
+    lay.querySelectorAll('[data-dn]').forEach(b => b.onclick = () => swap(+b.dataset.dn, +b.dataset.dn + 1));
+  }
+  draw();
 }
 
 // ---------- toast

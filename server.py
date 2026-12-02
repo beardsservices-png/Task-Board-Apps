@@ -614,12 +614,18 @@ def board():
         review = conn.execute("SELECT COUNT(*) FROM items WHERE status = 'open' AND review = 1").fetchone()[0]
         cal_url = setting(conn, 'calendar_url', '')
         cal_ignore = setting(conn, 'calendar_ignore', CAL_IGNORE_DEFAULT)
+        layout = tv_layout(conn)
+        week_ago = (now_local() - timedelta(days=7)).isoformat(timespec='seconds')
+        done_week = rows(conn.execute(
+            "SELECT id, kind, title, COALESCE(done_at, last_done) AS at FROM items "
+            "WHERE (status = 'done' AND done_at >= ?) OR last_done >= ? "
+            'ORDER BY COALESCE(done_at, last_done) DESC LIMIT 100', (week_ago, week_ago)))
     finally:
         conn.close()
     events, cal_err = calendar_events(cal_url, cal_ignore) if cal_url else (None, None)
     return jsonify({'now': stamp(), 'today': now_local().date().isoformat(), 'weather': weather(),
                     'calendar': events, 'calendar_error': cal_err, 'calendar_linked': bool(cal_url),
-                    'items': items, 'done_today': done_today, 'review_waiting': review,
+                    'items': items, 'done_today': done_today, 'done_week': done_week, 'layout': layout, 'review_waiting': review,
                     'tv': g.who.get('name') if g.who['role'] == 'tv' else None})
 
 
@@ -686,6 +692,57 @@ def calendar_events(url, ignore, days=7):
     return events, err
 
 
+# The TV screen, arranged by Brian on the phone (Settings -> Arrange the TV). Each panel: shown or not,
+# which column (1-4) or the bottom strip, and a size (1 small, 2 medium, 3 large). Panels in one column
+# stack in list order.
+PANELS = ('clock', 'leave', 'today', 'todo', 'buy', 'done', 'week')
+DEFAULT_LAYOUT = {
+    'header': {'clock': True, 'weather': True, 'hours': True},
+    'text': 'normal', 'night': True,
+    'panels': [
+        {'id': 'leave', 'on': True, 'col': 1, 'size': 2},
+        {'id': 'today', 'on': True, 'col': 1, 'size': 2},
+        {'id': 'todo', 'on': True, 'col': 2, 'size': 3},
+        {'id': 'buy', 'on': True, 'col': 3, 'size': 2},
+        {'id': 'done', 'on': False, 'col': 3, 'size': 1},
+        {'id': 'week', 'on': False, 'col': 'bottom', 'size': 2},
+        {'id': 'clock', 'on': False, 'col': 1, 'size': 2},
+    ],
+}
+
+
+def clean_layout(raw):
+    if isinstance(raw, str):
+        raw = json.loads(raw)
+    if not isinstance(raw, dict):
+        raise ValueError('layout is an object')
+    h = raw.get('header') or {}
+    out = {'header': {k: bool(h.get(k, True)) for k in ('clock', 'weather', 'hours')},
+           'text': raw.get('text') if raw.get('text') in ('small', 'normal', 'large', 'huge') else 'normal',
+           'night': bool(raw.get('night', True)), 'panels': []}
+    seen = set()
+    for p in raw.get('panels') or []:
+        pid = p.get('id')
+        if pid not in PANELS or pid in seen:
+            continue
+        seen.add(pid)
+        col = p.get('col')
+        col = 'bottom' if col == 'bottom' else min(4, max(1, int(col or 1)))
+        out['panels'].append({'id': pid, 'on': bool(p.get('on')), 'col': col,
+                              'size': min(3, max(1, int(p.get('size') or 2)))})
+    for p in DEFAULT_LAYOUT['panels']:
+        if p['id'] not in seen:
+            out['panels'].append(dict(p, on=False))
+    return out
+
+
+def tv_layout(conn):
+    try:
+        return clean_layout(setting(conn, 'tv_layout') or DEFAULT_LAYOUT)
+    except (ValueError, TypeError):
+        return clean_layout(DEFAULT_LAYOUT)
+
+
 @app.route('/api/settings', methods=['GET', 'POST'])
 def settings_route():
     if g.who['role'] != 'owner':
@@ -700,11 +757,18 @@ def settings_route():
                     return bad('Paste the address that starts with https://calendar.google.com/...')
                 set_setting(conn, 'calendar_url', u)
                 _cal['at'] = 0
+            if 'tv_layout' in data:
+                try:
+                    lay = DEFAULT_LAYOUT if data['tv_layout'] in (None, 'default') else data['tv_layout']
+                    set_setting(conn, 'tv_layout', json.dumps(clean_layout(lay)))
+                except (ValueError, TypeError) as e:
+                    return bad(f'That layout could not be read ({e})')
             if 'calendar_ignore' in data:
                 set_setting(conn, 'calendar_ignore', str(data.get('calendar_ignore') or '')[:300])
                 _cal['at'] = 0
         url = setting(conn, 'calendar_url', '')
-        return jsonify({'calendar_linked': bool(url),
+        return jsonify({'tv_layout': tv_layout(conn), 'default_layout': DEFAULT_LAYOUT,
+                        'calendar_linked': bool(url),
                         'calendar_hint': (url[:38] + '...') if url else '',
                         'calendar_ignore': setting(conn, 'calendar_ignore', CAL_IGNORE_DEFAULT)})
     finally:

@@ -19,6 +19,15 @@ deploys from `main`, SQLite on the volume at `/data`).
 | `static/apps/` | The built app and its laptop installer |
 | `tests/test_board.py` | Server checks |
 
+## Arranging the TV
+Phone: gear -> **Arrange the TV screen**. Each section (Before you go, Today, To do, To buy, Done this
+week, Next 7 days, Big clock) can be shown or hidden, put in column 1-4 or the strip along the bottom,
+and made small / medium / large; same column = stacked in list order. Plus the top bar (clock, weather,
+next hours), text size, night dimming, and ready-made layouts. A live preview of the TV (the real `/tv`
+page in a frame, `?preview=1`) changes as he goes; Save stores it (`settings.tv_layout`) and the TV
+picks it up on its next refresh (a minute). Whatever does not fit a section is left off as "+ N more",
+measured, never cut in half.
+
 ## Railway variables
 `BOARD_PASSWORD` turns the login on (the phone signs in once, a year). `BOARD_API_TOKEN` lets a
 script or Claude session use the API (`Authorization: Bearer ...`). `BOARD_KEYSTORE_B64` +
