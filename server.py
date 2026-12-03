@@ -188,7 +188,7 @@ OPEN_API = ('/api/login', '/api/logout', '/api/me', '/api/pair/start', '/api/pai
 # change settings or connect another TV.
 TV_ALLOWED = (('GET', '/api/board'), ('GET', '/api/items'), ('POST', '/api/items'), ('POST', '/api/quick'), ('GET', '/api/pics'),
               ('POST', '/api/assistant'), ('POST', '/api/assistant/undo'), ('GET', '/api/assistant/history'),
-              ('GET', '/api/brief'))
+              ('GET', '/api/brief'), ('POST', '/api/tv/log'))
 TV_DONE = re.compile(r'^/api/items/\d+/(done|undo-repeat)$')
 TV_EDIT = re.compile(r'^/api/items/\d+$')     # the TV may change an item (priority, date, leaving list), not delete it
 TV_PIC = re.compile(r'^/api/pics/\d+/(file|show)$')
@@ -951,6 +951,14 @@ def pair_poll():
         return set_login(jsonify({'paired': True}), {'u': 'tv', 'id': row['device_id']})
     finally:
         conn.close()
+
+
+@app.route('/api/tv/log', methods=['POST'])
+def tv_log():
+    """One line from the TV app (voice and window steps), printed to the Railway log as [tv] ..."""
+    line = str((request.get_json(silent=True) or {}).get('line') or '')[:400].replace('\n', ' ')
+    print(f"[tv] {g.who.get('name') or g.who['role']}: {line}", flush=True)
+    return jsonify({'ok': True})
 
 
 @app.route('/api/tv/approve', methods=['POST'])

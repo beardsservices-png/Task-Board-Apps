@@ -462,7 +462,11 @@ function startAdd() {
   if (!window.BoardApp) return;
   adding = true; talking = true;
   talkShow('Add to the board', '<span class="dot3">Listening</span>', '', 'Say it like: "buy two brake pads at AutoZone" · Back cancels');
+  tvLog('add pressed (page)');
   BoardApp.listen();
+  clearTimeout(listenT);
+  listenT = setTimeout(() => { if (talking) { talking = false; adding = false; tvLog('no answer from the mic after 25 s');
+    talkShow(undefined, 'I didn’t get anything from the mic.', '', 'Use the remote with the 🎤 button · OK = try again · Back closes'); } }, 25000);
 }
 async function sendAdd(text) {
   adding = false; talking = false;
@@ -620,8 +624,12 @@ function startTalk() {
   if (!(D && D.assistant)) { toast('The assistant needs its Claude key on Railway first.'); return; }
   if (!window.BoardApp) { talkShow('', 'Talking works through the BHS Board app on the TV, or the 💬 on your phone.', '', 'Back closes'); return; }
   talking = true; lastChanges = null; BoardApp.hush();
-  talkShow('', '<span class="dot3">Listening</span>', '', 'Speak now · Back cancels');
+  talkShow('', '<span class="dot3">Listening</span>', '', 'Talk into the remote (the 🎤 one) · Back cancels');
+  tvLog('talk pressed (page)');
   BoardApp.listen();
+  clearTimeout(listenT);
+  listenT = setTimeout(() => { if (talking) { talking = false; adding = false; tvLog('no answer from the mic after 25 s');
+    talkShow(undefined, 'I didn’t get anything from the mic.', '', 'Use the remote with the 🎤 button · OK = try again · Back closes'); } }, 25000);
 }
 async function sendTalk(text) {
   talkShow(`“${esc(text)}”`, '<span class="dot3">Thinking</span>', '', '');
@@ -657,11 +665,16 @@ async function maybeBrief() {
     talkT = setTimeout(() => { if (!talking) closeTalk(); }, 90000);
   } catch (e) {}
 }
+function tvLog(line) { fetch('/api/tv/log', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({line: String(line).slice(0, 400)})}).catch(() => {}); }
+let listenT = null;
 window.BoardTV = {back,
+  log: tvLog,
   voiceKey: startTalk,
   listening: (t, state) => { if (state === 'thinking') talkShow(undefined, '<span class="dot3">Got it</span>'); },
   partial: t => talkShow(`“${esc(t)}”`),
   heard: (t, err) => {
+    clearTimeout(listenT);
+    if (err === 'cancelled') { talking = false; adding = false; closeTalk(); return; }
     if (err) { talking = false; talkShow(undefined, err === 'no-permission' ? 'The TV hasn’t let the app use the mic yet (the installer asks).' : err === 'no-recognizer' ? 'This TV has no speech recognizer for apps.' : 'Didn’t catch that.', '', 'OK = try again · Back closes'); return; }
     if (!t) { talking = false; adding = false; talkShow(undefined, 'Didn’t catch that.', '', 'OK = try again · Back closes'); return; }
     if (adding) sendAdd(t); else sendTalk(t);

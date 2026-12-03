@@ -174,12 +174,56 @@ public class MainActivity extends Activity {
     }
 
     // ---- voice: the remote's mic in, the TV's own voice out ----
+    private static final int VOICE_SCREEN = 11;
+
+    /**
+     * v3: first the TV's own voice screen (the one YouTube and Google search use): it is the part of Android TV
+     * that knows how to open the remote's microphone. Only if this TV has none, the app's own recognizer (v2),
+     * which on Brian's Hisense started but never heard anything (3 Dec 2026).
+     */
     private void listen() {
+        Intent voice = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US")
+                .putExtra(RecognizerIntent.EXTRA_PROMPT, "Talk to your board")
+                .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+        try {
+            if (voice.resolveActivity(getPackageManager()) != null) {
+                report("voice screen: opening " + voice.resolveActivity(getPackageManager()).flattenToShortString());
+                startActivityForResult(voice, VOICE_SCREEN);
+                return;
+            }
+            report("voice screen: none on this TV, trying the app recognizer");
+        } catch (Exception e) {
+            report("voice screen failed: " + e);
+        }
+        listenInApp();
+    }
+
+    @Override protected void onActivityResult(int code, int result, Intent data) {
+        super.onActivityResult(code, result, data);
+        if (code != VOICE_SCREEN) return;
+        ArrayList<String> r = data == null ? null : data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+        String heard = r == null || r.isEmpty() ? "" : r.get(0);
+        report("voice screen result=" + result + " heard=" + (heard.isEmpty() ? "(nothing)" : heard.length() + " chars"));
+        if (result == RESULT_OK && !heard.isEmpty()) js("BoardTV.heard", heard, null);
+        else js("BoardTV.heard", null, result == RESULT_CANCELED ? "cancelled" : "error-screen-" + result);
+    }
+
+    /** A one-line note in the board's log (Railway), so a failure on the TV can be read from anywhere. */
+    private void report(final String what) {
+        final String line = "[app " + versionName + " sdk " + Build.VERSION.SDK_INT + " " + Build.MANUFACTURER + " " + Build.MODEL + "] " + what;
+        ui.post(new Runnable() { @Override public void run() {
+            web.evaluateJavascript("window.BoardTV&&BoardTV.log&&BoardTV.log(" + JSONObject.quote(line) + ")", null);
+        } });
+    }
+
+    private void listenInApp() {
         if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, MIC_REQUEST);
             return;
         }
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) { js("BoardTV.heard", null, "no-recognizer"); return; }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) { report("app recognizer: none"); js("BoardTV.heard", null, "no-recognizer"); return; }
         if (rec == null) {
             rec = SpeechRecognizer.createSpeechRecognizer(this);
             rec.setRecognitionListener(new RecognitionListener() {
@@ -188,7 +232,7 @@ public class MainActivity extends Activity {
                 @Override public void onRmsChanged(float v) { }
                 @Override public void onBufferReceived(byte[] b) { }
                 @Override public void onEndOfSpeech() { js("BoardTV.listening", null, "thinking"); }
-                @Override public void onError(int err) { js("BoardTV.heard", null, "error-" + err); }
+                @Override public void onError(int err) { report("app recognizer error " + err); js("BoardTV.heard", null, "error-" + err); }
                 @Override public void onResults(Bundle b) {
                     ArrayList<String> r = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                     js("BoardTV.heard", r == null || r.isEmpty() ? "" : r.get(0), null);
@@ -216,7 +260,7 @@ public class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
         if (code != MIC_REQUEST) return;
-        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) listen();
+        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) listenInApp();
         else js("BoardTV.heard", null, "no-permission");
     }
 
