@@ -758,6 +758,7 @@ PANELS = ('clock', 'leave', 'today', 'todo', 'buy', 'done', 'week')
 DEFAULT_LAYOUT = {
     'header': {'clock': True, 'weather': True, 'hours': True},
     'text': 'normal', 'night': True,
+    'motion': {'float': True, 'lava': True, 'shuffle': False, 'speed': 'normal'},
     'panels': [
         {'id': 'leave', 'on': True, 'col': 1, 'size': 2},
         {'id': 'today', 'on': True, 'col': 1, 'size': 2},
@@ -779,6 +780,9 @@ def clean_layout(raw):
     out = {'header': {k: bool(h.get(k, True)) for k in ('clock', 'weather', 'hours')},
            'text': raw.get('text') if raw.get('text') in ('small', 'normal', 'large', 'huge') else 'normal',
            'night': bool(raw.get('night', True)), 'panels': []}
+    m = raw.get('motion') if isinstance(raw.get('motion'), dict) else DEFAULT_LAYOUT['motion']
+    out['motion'] = {k: bool(m.get(k, DEFAULT_LAYOUT['motion'][k])) for k in ('float', 'lava', 'shuffle')}
+    out['motion']['speed'] = m.get('speed') if m.get('speed') in ('slow', 'normal', 'fast') else 'normal'
     seen = set()
     for p in raw.get('panels') or []:
         pid = p.get('id')

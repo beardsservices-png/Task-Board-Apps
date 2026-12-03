@@ -573,7 +573,7 @@ function openLayout(current, deflt) {
   $('#x').onclick = closeSheet;
   $('#presets').querySelectorAll('[data-pre]').forEach(b => b.onclick = () => {
     const pre = PRESETS[b.dataset.pre];
-    L = {...L, panels: JSON.parse(JSON.stringify(pre.panels)), header: {...pre.header}, text: pre.text || 'normal'}; draw(); send();
+    L = {...L, panels: JSON.parse(JSON.stringify(pre.panels)), header: {...pre.header}, text: pre.text || 'normal', motion: L.motion}; draw(); send();
   });
   $('#lDef').onclick = () => { L = JSON.parse(JSON.stringify(deflt)); draw(); send(); };
   $('#lSave').onclick = async () => {
@@ -587,6 +587,9 @@ function openLayout(current, deflt) {
       <label class="f">Across the top</label>
       ${tg('clock', 'Clock and date', h.clock !== false)}${tg('weather', 'Weather', h.weather !== false)}${tg('hours', 'Next few hours', h.hours !== false)}
       ${`<label class="toggle" style="margin-top:8px"><input type="checkbox" id="night" ${L.night !== false ? 'checked' : ''}> Dim it 11 pm to 5 am</label>`}
+      <label class="f">Motion (keeps the picture from burning in; you'll see it move)</label>
+      ${['float', 'lava', 'shuffle'].map(k => `<label class="toggle" style="margin-top:8px"><input type="checkbox" data-mo="${k}" ${(L.motion || {})[k] ? 'checked' : ''}> ${{float: 'Float: the board glides around the screen', lava: 'Lava lamp: soft color glows drift behind', shuffle: 'Shuffle: the columns trade places every few minutes'}[k]}</label>`).join('')}
+      <label class="f">Motion speed</label>${seg('speed', [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']], (L.motion || {}).speed || 'normal')}
       <label class="f">Text size</label>${seg('text', [['small', 'Small'], ['normal', 'Normal'], ['large', 'Large'], ['huge', 'Huge']], L.text || 'normal')}
       <label class="f">Sections (same column = stacked, top to bottom in this order)</label>
       <div class="list">${L.panels.map((p, n) => `<div class="item" style="flex-direction:column;gap:8px;border-left-color:${p.on ? 'var(--accent)' : 'transparent'};opacity:${p.on ? 1 : .6}">
@@ -602,10 +605,13 @@ function openLayout(current, deflt) {
     const lay = $('#lay');
     lay.querySelectorAll('[data-h]').forEach(c => c.onchange = () => { L.header = {...L.header, [c.dataset.h]: c.checked}; send(); });
     $('#night').onchange = e => { L.night = e.target.checked; send(); };
+    lay.querySelectorAll('[data-mo]').forEach(c => c.onchange = () => { L.motion = {...(L.motion || {}), [c.dataset.mo]: c.checked}; send(); });
     lay.querySelectorAll('.seg').forEach(sg => sg.querySelectorAll('button').forEach(b => b.onclick = () => {
       sg.querySelectorAll('button').forEach(x => x.classList.remove('on')); b.classList.add('on');
       const name = sg.dataset.seg;
-      if (name === 'text') L.text = b.dataset.v; else L.panels[+name.slice(4)].size = +b.dataset.v;
+      if (name === 'text') L.text = b.dataset.v;
+      else if (name === 'speed') L.motion = {...(L.motion || {}), speed: b.dataset.v};
+      else L.panels[+name.slice(4)].size = +b.dataset.v;
       send();
     }));
     lay.querySelectorAll('[data-on]').forEach(c => c.onchange = () => { L.panels[+c.dataset.on].on = c.checked; draw(); send(); });

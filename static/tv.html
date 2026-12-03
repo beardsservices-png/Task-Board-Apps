@@ -16,7 +16,7 @@ html,body{margin:0;height:100%;color:var(--text);overflow:hidden;
   font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.25}
 body{transition:opacity 2s}
 body.night{opacity:.5}
-.screen{position:absolute;inset:0;transition:transform 40s ease-in-out;padding:1.4rem 1.8rem 1.2rem;display:flex;flex-direction:column;gap:1rem}
+.screen{position:absolute;inset:0;padding:1.4rem 1.8rem 1.2rem;display:flex;flex-direction:column;gap:1rem}
 .top.off{display:none}
 /* top */
 .top{display:flex;align-items:flex-end;gap:2rem}
@@ -90,6 +90,27 @@ body.night{opacity:.5}
 .toast{position:absolute;left:50%;bottom:1.5rem;transform:translateX(-50%);background:var(--text);color:var(--bg);
   padding:.6rem 1.2rem;border-radius:.7rem;font-size:1rem;display:none}
 .toast.on{display:block}
+/* ---- motion ---- */
+body.m-float #board{transform-origin:0 0;animation:float calc(150s * var(--mk,1)) ease-in-out infinite alternate;will-change:transform}
+@keyframes float{
+  0%{transform:translate(0%,0%) scale(.86)}           18%{transform:translate(14%,3%) scale(.86)}
+  35%{transform:translate(9%,16%) scale(.86)}         52%{transform:translate(1%,10%) scale(.86)}
+  70%{transform:translate(13%,14%) scale(.86)}        86%{transform:translate(5%,2%) scale(.86)}
+  100%{transform:translate(2%,15%) scale(.86)}}
+.lava{position:absolute;inset:0;overflow:hidden;pointer-events:none;display:none}
+body.m-lava .lava{display:block}
+.lava i{position:absolute;width:55vw;height:55vw;border-radius:50%;filter:blur(7vw);opacity:.30;will-change:transform}
+.lava i:nth-child(1){background:var(--accent);left:-10vw;top:-15vw;animation:blobA calc(70s * var(--mk,1)) ease-in-out infinite alternate}
+.lava i:nth-child(2){background:var(--soon);right:-15vw;top:5vw;animation:blobB calc(90s * var(--mk,1)) ease-in-out infinite alternate}
+.lava i:nth-child(3){background:var(--ok);left:20vw;bottom:-30vw;animation:blobC calc(110s * var(--mk,1)) ease-in-out infinite alternate}
+.lava i:nth-child(4){background:var(--late);right:10vw;bottom:-25vw;width:35vw;height:35vw;animation:blobA calc(80s * var(--mk,1)) ease-in-out infinite alternate-reverse}
+@keyframes blobA{0%{transform:translate(0,0) scale(1)}50%{transform:translate(45vw,20vw) scale(1.25)}100%{transform:translate(20vw,35vw) scale(.85)}}
+@keyframes blobB{0%{transform:translate(0,0) scale(1.1)}50%{transform:translate(-40vw,25vw) scale(.8)}100%{transform:translate(-20vw,-5vw) scale(1.3)}}
+@keyframes blobC{0%{transform:translate(0,0) scale(.9)}50%{transform:translate(30vw,-30vw) scale(1.2)}100%{transform:translate(-15vw,-20vw) scale(1)}}
+@supports (background: color-mix(in srgb, red 50%, transparent)) {
+  body.m-lava .col{background:color-mix(in srgb, var(--panel) 80%, transparent)}
+}
+.stack{transition:none}
 .talk{position:absolute;left:8%;right:8%;bottom:6%;background:var(--panel);border:.15rem solid var(--accent);border-radius:1.2rem;
   padding:1.2rem 1.6rem;display:none;box-shadow:0 1rem 3rem #0008;max-height:80%;overflow:hidden}
 .talk.on{display:block}
@@ -103,6 +124,7 @@ body.night{opacity:.5}
 </style>
 </head>
 <body>
+<div class="lava"><i></i><i></i><i></i><i></i></div>
 <div class="screen" id="board" style="display:none">
   <div class="top">
     <div><div class="clock" id="clock"></div><div class="day" id="day"></div></div>
@@ -273,13 +295,26 @@ function render() {
   const on = (L.panels || []).filter(p => p.on && PANEL[p.id]);
   const cols = {};
   on.filter(p => p.col !== 'bottom').forEach(p => (cols[p.col] = cols[p.col] || []).push(p));
-  $('#cols').innerHTML = Object.keys(cols).sort().map(c => {
+  const before = {};
+  document.querySelectorAll('#cols .stack').forEach(st => { before[st.dataset.k] = st.getBoundingClientRect(); });
+  let order = Object.keys(cols).sort();
+  if (order.length > 1 && shuffleK) { const r = shuffleK % order.length; order = order.slice(r).concat(order.slice(0, r)); }
+  $('#cols').innerHTML = order.map(c => {
     const ps = cols[c], w = Math.max(...ps.map(p => SIZE_W[p.size] || 1));
-    return `<div class="stack" style="flex:${w} 1 0">` + ps.map(p => `<div class="col" id="pn-${p.id}" style="flex:${SIZE_W[p.size] || 1} 1 0">${PANEL[p.id](p.size)}</div>`).join('') + `</div>`;
+    return `<div class="stack" data-k="${c}" style="flex:${w} 1 0">` + ps.map(p => `<div class="col" id="pn-${p.id}" style="flex:${SIZE_W[p.size] || 1} 1 0">${PANEL[p.id](p.size)}</div>`).join('') + `</div>`;
   }).join('');
   $('#bottom').innerHTML = on.filter(p => p.col === 'bottom').map(p => `<div class="col" id="pn-${p.id}" style="height:${SIZE_H[p.size] || 10}rem">${PANEL[p.id](p.size)}</div>`).join('');
   renderTop(); renderFoot();
   on.forEach(p => trim('#pn-' + p.id));
+  applyMotion();
+  // columns that changed place slide there (only when they really moved: a shuffle)
+  document.querySelectorAll('#cols .stack').forEach(st => {
+    const b = before[st.dataset.k]; if (!b) return;
+    const a = st.getBoundingClientRect(), dx = b.left - a.left;
+    if (Math.abs(dx) < 4) return;
+    st.style.transition = 'none'; st.style.transform = `translateX(${dx}px)`;
+    requestAnimationFrame(() => requestAnimationFrame(() => { st.style.transition = 'transform 2.5s ease-in-out'; st.style.transform = ''; }));
+  });
   wireFocus();
 }
 
@@ -526,16 +561,27 @@ let toastT;
 function toast(m) { $('#toast').textContent = m; $('#toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('#toast').classList.remove('on'), 3000); }
 
 const PREVIEW = /[?&]preview=1/.test(location.search);
-// Burn-in guard: the whole board drifts a few pixels, slowly, all the time (a TV left on for hours
-// would otherwise etch the panel edges, the clock and the headings into the screen). Too slow to notice.
-let orbit = 0;
-function drift() {
-  if (PREVIEW) return;
-  orbit = (orbit + 1) % 8;
-  const a = orbit / 8 * Math.PI * 2, r = 0.45;   // rem: about 7 px on the Hisense
-  $('#board').style.transform = `translate(${(Math.cos(a) * r).toFixed(2)}rem, ${(Math.sin(a) * r).toFixed(2)}rem)`;
+// ---------- motion you can see (Brian, 3 Dec: "if it moves I want to see it clearly", like the old
+// aquarium / pipes screen savers). Three kinds, each on or off in Arrange the TV screen, one speed:
+//   float   the whole board, a little smaller, glides around the screen and turns at the edges
+//   lava    big soft glows in the theme's colours drift behind the sections
+//   shuffle the columns slide over and trade places every few minutes
+// All of it is CSS transforms on a few layers (the TV's graphics chip does it; no drawing every frame),
+// so it costs the TV's processor nothing, which matters on this TV (StudioView, 30 Nov).
+const SPEED = {slow: 1.8, normal: 1, fast: 0.5};
+let shuffleK = 0, shuffleT = null, motionKey = '';
+function applyMotion() {
+  const m = (layout().motion) || {float: true, lava: true, shuffle: false, speed: 'normal'};
+  const k = SPEED[m.speed] || 1, key = JSON.stringify(m);
+  document.body.classList.toggle('m-float', !!m.float);
+  document.body.classList.toggle('m-lava', !!m.lava);
+  document.documentElement.style.setProperty('--mk', k);
+  if (key === motionKey) return;
+  motionKey = key;
+  clearInterval(shuffleT); shuffleT = null;
+  if (m.shuffle) shuffleT = setInterval(() => { shuffleK++; if (Date.now() - focusAt > 25000 && !$('#talk').classList.contains('on')) render(); }, Math.round(6 * 60000 * k));
+  else if (shuffleK) { shuffleK = 0; render(); }
 }
-setInterval(drift, 60000); drift();
 window.addEventListener('message', e => {
   if (e.origin !== location.origin || !e.data) return;
   if (e.data.theme) { previewTheme = e.data.theme; document.documentElement.dataset.theme = e.data.theme; }
