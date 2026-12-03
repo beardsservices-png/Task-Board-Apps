@@ -90,6 +90,32 @@ body.night{opacity:.5}
 .toast{position:absolute;left:50%;bottom:1.5rem;transform:translateX(-50%);background:var(--text);color:var(--bg);
   padding:.6rem 1.2rem;border-radius:.7rem;font-size:1rem;display:none}
 .toast.on{display:block}
+/* ---- portrait (an upright TV, a tablet, a phone): columns become rows, everything a bit bigger ---- */
+@media (orientation: portrait) {
+  html{font-size:calc(max(13px, 2.9vw) * var(--scale, 1))}
+  .screen{padding:1.2rem 1.1rem 1rem;gap:.8rem}
+  .bottom .col{height:auto !important}
+  .top{flex-wrap:wrap;gap:.6rem 1.4rem;align-items:flex-end}
+  .wx{margin-left:0;flex-wrap:wrap;gap:.6rem 1.4rem;width:100%;justify-content:space-between}
+  .wx .tmr{text-align:left}
+  .cols{flex-direction:column}
+  .stack{flex-direction:row;min-height:0}
+  .stack > .col{min-width:0}
+  .week{grid-template-columns:repeat(4,1fr);row-gap:.6rem}
+  .stack .week{grid-template-columns:repeat(4,1fr)}
+  .foot{flex-direction:column;align-items:stretch;gap:.5rem}
+  .foot .meta2{margin-left:0;justify-content:space-between;flex-wrap:wrap;gap:.3rem 1rem}
+  .bar .bb{font-size:.95rem;padding:.4rem .8rem}
+  .leave-grid{grid-template-columns:1fr}
+  .over{padding:1.4rem 1.2rem}
+  .pair .code{font-size:5rem}
+  .imenu .box{min-width:0;width:90%}
+  .talk{left:4%;right:4%}
+  body.m-float #board{animation-name:floatP}
+}
+@keyframes floatP{
+  0%{transform:translate(0%,0%) scale(.9)} 25%{transform:translate(9%,4%) scale(.9)} 50%{transform:translate(3%,9%) scale(.9)}
+  75%{transform:translate(10%,8%) scale(.9)} 100%{transform:translate(1%,3%) scale(.9)}}
 .bar{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
 .bar .bb{border:.12rem solid var(--line);border-radius:.6rem;padding:.3rem .7rem;font-size:.85rem;color:var(--text);background:var(--panel);white-space:nowrap}
 .bar .bb:focus{outline:none;border-color:var(--focus);background:var(--focusbg)}
@@ -338,7 +364,7 @@ function trim(sel) {
   const col = $(sel); if (!col || col.querySelector('.week, .big')) return;
   col.querySelectorAll('.more').forEach(m => m.remove());
   const over = () => col.scrollHeight > col.clientHeight + 1;
-  const rows = () => [...col.querySelectorAll('.it, .ev')].filter(e => !e.closest('.out'));
+  const rows = () => [...col.querySelectorAll('.it, .ev, .quiet')].filter(e => !e.closest('.out'));
   const orphans = () => col.querySelectorAll('h3').forEach(h => {
     let n = h.nextElementSibling;
     if (!n || n.tagName === 'H3' || n.classList.contains('more') || n.classList.contains('out')) h.remove();
@@ -348,6 +374,7 @@ function trim(sel) {
   while (over() && rows().length && col.querySelector('.tip')) [...col.querySelectorAll('.tip')].pop().remove();
   while (over()) {
     const r = rows(), last = r[r.length - 1];
+    if (last && last.classList.contains('quiet')) { last.remove(); continue; }   // a hint goes quietly, it is not an item
     if (last) { last.remove(); gone++; orphans(); }
     else break;
     const out = col.querySelector('.out');
