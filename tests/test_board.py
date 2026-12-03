@@ -126,5 +126,12 @@ c.post(f"/api/items/{oil['id']}/done", json={'done': True})
 o = next(i for i in c.get('/api/board').get_json()['items'] if i['id'] == oil['id'])
 check('ticking it off restarts the count and it stays on the list quietly', not o.get('trigger_hit') and o['status'] == 'open', o)
 
+# ---- the TV check's report
+check('a report with no code is refused', S.app.test_client().post('/api/diag', json={'text': 'x'}).status_code == 403)
+dc = hb.post('/api/diag/code', headers=H).get_json()['code']
+check('a report with the code is kept', S.app.test_client().post('/api/diag', json={'code': dc, 'text': 'TV report'}).status_code == 200)
+check('the owner can read it back', hb.get('/api/diag', headers=H).get_json()['latest'] == 'TV report')
+check('nobody else can read it', S.app.test_client().get('/api/diag').status_code == 403)
+
 print('\n' + ('ALL PASS' if not fails else f'{len(fails)} FAILED'))
 sys.exit(1 if fails else 0)

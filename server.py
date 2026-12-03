@@ -183,7 +183,7 @@ def who():
     return None
 
 
-OPEN_API = ('/api/login', '/api/logout', '/api/me', '/api/pair/start', '/api/pair/poll')
+OPEN_API = ('/api/login', '/api/logout', '/api/me', '/api/pair/start', '/api/pair/poll', '/api/diag')
 # What a paired TV may call. It can read the board and tick things off; it cannot delete,
 # change settings or connect another TV.
 TV_ALLOWED = (('GET', '/api/board'), ('GET', '/api/items'), ('POST', '/api/items'), ('POST', '/api/quick'), ('GET', '/api/pics'),
@@ -951,6 +951,57 @@ def pair_poll():
         return set_login(jsonify({'paired': True}), {'u': 'tv', 'id': row['device_id']})
     finally:
         conn.close()
+
+
+# ---- a read-only check of the TV, run from the laptop (static/apps/tv-check.ps1), sends its report here.
+# Open only with a short code made for that one check (POST /api/diag/code, owner), good for 48 hours.
+DIAG_DIR = os.path.join(DATA_DIR, 'diag')
+
+
+@app.route('/api/diag/code', methods=['POST'])
+def diag_code():
+    if g.who['role'] != 'owner':
+        return bad('Owner only', 403)
+    code = secrets.token_hex(4)
+    conn = get_db()
+    try:
+        set_setting(conn, 'diag_code', code)
+        set_setting(conn, 'diag_until', str(_time.time() + 48 * 3600))
+    finally:
+        conn.close()
+    return jsonify({'code': code, 'valid_hours': 48})
+
+
+@app.route('/api/diag', methods=['GET', 'POST'])
+def diag():
+    if request.method == 'GET':
+        p = who()
+        if not p or p['role'] != 'owner':
+            return bad('Owner only', 403)
+        os.makedirs(DIAG_DIR, exist_ok=True)
+        names = sorted(os.listdir(DIAG_DIR))[-10:]
+        latest = open(os.path.join(DIAG_DIR, names[-1]), encoding='utf-8').read() if names else ''
+        return jsonify({'reports': names, 'latest': latest})
+    d = request.get_json(silent=True) or {}
+    conn = get_db()
+    try:
+        code, until = setting(conn, 'diag_code', ''), float(setting(conn, 'diag_until', '0') or 0)
+    finally:
+        conn.close()
+    if not code or _time.time() > until or not hmac.compare_digest(str(d.get('code') or ''), code):
+        return bad('That check code is not valid (ask Claude for a new one).', 403)
+    text = str(d.get('text') or '')[:400000]
+    os.makedirs(DIAG_DIR, exist_ok=True)
+    name = now_local().strftime('%Y%m%d-%H%M%S') + '.txt'
+    with open(os.path.join(DIAG_DIR, name), 'w', encoding='utf-8') as f:
+        f.write(text)
+    for old in sorted(os.listdir(DIAG_DIR))[:-10]:
+        try:
+            os.remove(os.path.join(DIAG_DIR, old))
+        except OSError:
+            pass
+    print(f'[diag] TV check received: {name}, {len(text)} characters', flush=True)
+    return jsonify({'ok': True, 'saved': name})
 
 
 @app.route('/api/tv/log', methods=['POST'])
