@@ -116,6 +116,16 @@ if ($out -match 'UPDATE_INCOMPATIBLE|signatures do not match|INCONSISTENT_CERTIF
 Remove-Item $apk -Force -ErrorAction SilentlyContinue
 if ($out -notmatch 'Success') { Fail "The install did not work:`n$out"; return }
 
+# The floating window (over the PS5) and the remote's mic: each a one-time permission, asked first.
+if (Ask 'let BHS Board float a window over other screens (the PS5 build helper)' "adb -s $tv shell appops set $pkg SYSTEM_ALERT_WINDOW allow") {
+  $null = & $adb -s $tv shell appops set $pkg SYSTEM_ALERT_WINDOW allow 2>&1
+  Say 'Floating window allowed. (Undo: Settings > Apps > Special app access > Display over other apps.)'
+}
+if (Ask 'let BHS Board use the remote''s microphone (talking to the board)' "adb -s $tv shell pm grant $pkg android.permission.RECORD_AUDIO") {
+  $null = & $adb -s $tv shell pm grant $pkg android.permission.RECORD_AUDIO 2>&1
+  Say 'Microphone allowed.'
+}
+
 $dream = "$pkg/.BoardDream"
 $oldDream = (& $adb -s $tv shell settings get secure screensaver_components 2>&1 | Out-String).Trim()
 if ($oldDream -ne $dream) {
@@ -137,4 +147,6 @@ Write-Host '  Done. BHS Board is on the TV, in its app row.' -ForegroundColor Gr
 Say 'First time only: the TV shows a 6-digit number. On your phone open the Action Board,'
 Say 'tap the gear, Connect a TV, and type the number.'
 Say 'On the TV: arrows move, OK ticks a thing off (OK again puts it back). Hold Back for the app menu.'
+Say 'Floating window: hold Back on the board -> "Float the Tacoma build over the TV", then switch the TV to the PS5.'
+Say '  In the window: arrows = next / previous row, hold OK = move, again = size, Back = done / hide.'
 }

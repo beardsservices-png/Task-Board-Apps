@@ -19,6 +19,16 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.EditText;
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.speech.tts.TextToSpeech;
+import android.webkit.JavascriptInterface;
+import java.util.ArrayList;
+import java.util.Locale;
+import org.json.JSONObject;
 
 /**
  * BHS Board for Android TV: Brian's Action Board (things to do, things to buy) full screen.
@@ -39,6 +49,10 @@ public class MainActivity extends Activity {
     private boolean offline;
     private boolean menuShownThisPress;
     private long pausedAt;
+    private TextToSpeech tts;
+    private boolean ttsReady;
+    private SpeechRecognizer rec;
+    private static final int MIC_REQUEST = 9;
 
     private final Runnable retry = new Runnable() {
         @Override public void run() { if (offline) load(); }
@@ -52,7 +66,14 @@ public class MainActivity extends Activity {
         rememberUrlFrom(getIntent());
         web = Web.make(this, versionName);
         web.setWebViewClient(new Client());
+        web.addJavascriptInterface(new Bridge(), "BoardApp");
         setContentView(web);
+        tts = new TextToSpeech(this, new TextToSpeech.OnInitListener() {
+            @Override public void onInit(int status) {
+                ttsReady = status == TextToSpeech.SUCCESS;
+                if (ttsReady) tts.setLanguage(Locale.US);
+            }
+        });
         load();
     }
 
@@ -90,6 +111,11 @@ public class MainActivity extends Activity {
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
         boolean up = e.getAction() == KeyEvent.ACTION_UP;
         if (code == KeyEvent.KEYCODE_MENU) { if (up) showMenu(); return true; }
+        // The remote's mic / search button, when the TV hands it to the open app (many do; Google may keep it).
+        if (code == KeyEvent.KEYCODE_SEARCH || code == KeyEvent.KEYCODE_VOICE_ASSIST || code == KeyEvent.KEYCODE_ASSIST) {
+            if (up) web.evaluateJavascript("window.BoardTV&&BoardTV.voiceKey&&BoardTV.voiceKey()", null);
+            return true;
+        }
         if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_BUTTON_B) {
             if (down) {
                 if (e.getRepeatCount() == 0) menuShownThisPress = false;
@@ -111,17 +137,104 @@ public class MainActivity extends Activity {
     }
 
     private void showMenu() {
-        String[] items = { "Reload", "Change the board address…", "Close BHS Board" };
+        final String[] items = { "Reload", "Float the Tacoma build over the TV", "Float my pictures over the TV",
+                "Change the board address…", "Close BHS Board" };
         new AlertDialog.Builder(this)
                 .setTitle("BHS Board " + versionName)
                 .setItems(items, new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface dialog, int which) {
                         if (which == 0) load();
-                        else if (which == 1) askAddress();
+                        else if (which == 1) floatWindow(base() + "/mc/?tv=1&mini=1");
+                        else if (which == 2) floatWindow(base() + "/pip");
+                        else if (which == 3) askAddress();
                         else finish();
                     }
                 })
                 .show();
+    }
+
+    /** The board's own address (scheme + host), whatever page the app was told to open. */
+    private String base() {
+        android.net.Uri u = android.net.Uri.parse(Web.url(this));
+        return u.getScheme() + "://" + u.getAuthority();
+    }
+
+    void floatWindow(final String url) {
+        if (!PipService.canDraw(this)) {
+            new AlertDialog.Builder(this).setTitle("One-time permission needed")
+                    .setMessage("The floating window needs \"display over other apps\". Run the board's installer on the laptop again "
+                            + "and answer y to that question, or turn it on in the TV's Settings > Apps > Special app access > "
+                            + "Display over other apps > BHS Board.")
+                    .setPositiveButton("OK", null).show();
+            return;
+        }
+        Intent i = new Intent(this, PipService.class).putExtra(PipService.EXTRA_URL, url);
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+        moveTaskToBack(true);     // out of the way: switch the TV to the PS5 and the window stays on top
+    }
+
+    // ---- voice: the remote's mic in, the TV's own voice out ----
+    private void listen() {
+        if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, MIC_REQUEST);
+            return;
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) { js("BoardTV.heard", null, "no-recognizer"); return; }
+        if (rec == null) {
+            rec = SpeechRecognizer.createSpeechRecognizer(this);
+            rec.setRecognitionListener(new RecognitionListener() {
+                @Override public void onReadyForSpeech(Bundle b) { js("BoardTV.listening", null, "ready"); }
+                @Override public void onBeginningOfSpeech() { }
+                @Override public void onRmsChanged(float v) { }
+                @Override public void onBufferReceived(byte[] b) { }
+                @Override public void onEndOfSpeech() { js("BoardTV.listening", null, "thinking"); }
+                @Override public void onError(int err) { js("BoardTV.heard", null, "error-" + err); }
+                @Override public void onResults(Bundle b) {
+                    ArrayList<String> r = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    js("BoardTV.heard", r == null || r.isEmpty() ? "" : r.get(0), null);
+                }
+                @Override public void onPartialResults(Bundle b) {
+                    ArrayList<String> r = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    if (r != null && !r.isEmpty()) js("BoardTV.partial", r.get(0), null);
+                }
+                @Override public void onEvent(int t, Bundle b) { }
+            });
+        }
+        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US")
+                .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        rec.startListening(i);
+    }
+
+    /** Calls fn(text, err) in the page with both safely quoted. */
+    private void js(String fn, String text, String err) {
+        final String call = "window.BoardTV&&" + fn + "&&" + fn + "(" + JSONObject.quote(text == null ? "" : text) + ","
+                + (err == null ? "null" : JSONObject.quote(err)) + ")";
+        ui.post(new Runnable() { @Override public void run() { web.evaluateJavascript(call, null); } });
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        if (code != MIC_REQUEST) return;
+        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) listen();
+        else js("BoardTV.heard", null, "no-permission");
+    }
+
+    /** window.BoardApp in the page. */
+    final class Bridge {
+        @JavascriptInterface public String version() { return versionName; }
+        @JavascriptInterface public void listen() { ui.post(new Runnable() { @Override public void run() { MainActivity.this.listen(); } }); }
+        @JavascriptInterface public void stopListening() { ui.post(new Runnable() { @Override public void run() { if (rec != null) rec.stopListening(); } }); }
+        @JavascriptInterface public boolean say(String text) {
+            if (!ttsReady) return false;
+            tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "board");
+            return true;
+        }
+        @JavascriptInterface public void hush() { if (ttsReady) tts.stop(); }
+        @JavascriptInterface public void floatUrl(final String path) {
+            ui.post(new Runnable() { @Override public void run() { floatWindow(base() + (path.startsWith("/") ? path : "/" + path)); } });
+        }
+        @JavascriptInterface public boolean canFloat() { return PipService.canDraw(MainActivity.this); }
     }
 
     private void askAddress() {
@@ -168,6 +281,8 @@ public class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         ui.removeCallbacksAndMessages(null);
+        if (rec != null) rec.destroy();
+        if (tts != null) tts.shutdown();
         web.destroy();
         super.onDestroy();
     }

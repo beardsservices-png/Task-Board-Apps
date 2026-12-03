@@ -90,6 +90,16 @@ body.night{opacity:.5}
 .toast{position:absolute;left:50%;bottom:1.5rem;transform:translateX(-50%);background:var(--text);color:var(--bg);
   padding:.6rem 1.2rem;border-radius:.7rem;font-size:1rem;display:none}
 .toast.on{display:block}
+.talk{position:absolute;left:8%;right:8%;bottom:6%;background:var(--panel);border:.15rem solid var(--accent);border-radius:1.2rem;
+  padding:1.2rem 1.6rem;display:none;box-shadow:0 1rem 3rem #0008;max-height:80%;overflow:hidden}
+.talk.on{display:block}
+.talk .you{color:var(--muted);font-size:1.05rem;margin-bottom:.6rem;min-height:1.3rem}
+.talk .say{font-size:1.45rem;line-height:1.4}
+.talk .chg{margin-top:.7rem;font-size:.95rem;color:var(--muted)}
+.talk .hint2{margin-top:.8rem;font-size:.85rem;color:var(--muted)}
+.dot3::after{content:'…';animation:blink 1.2s infinite}
+@keyframes blink{50%{opacity:.2}}
+.wx-hit{color:var(--accent);font-size:.78rem;white-space:nowrap;margin-top:.2rem}
 </style>
 </head>
 <body>
@@ -106,6 +116,7 @@ body.night{opacity:.5}
 <div class="over" id="leave"></div>
 <div class="over pair" id="pair"></div>
 <div class="toast" id="toast"></div>
+<div class="talk" id="talk"><div class="you" id="talkYou"></div><div class="say" id="talkSay"></div><div class="chg" id="talkChg"></div><div class="hint2" id="talkHint"></div></div>
 
 <script>
 'use strict';
@@ -121,6 +132,7 @@ async function load() {
   if (r.status === 401) return PREVIEW ? null : startPair();
   if (!r.ok) return offline();
   D = await r.json(); lastOk = Date.now();
+  setTimeout(maybeBrief, 1500);
   if (D.theme && !previewTheme) document.documentElement.dataset.theme = D.theme;
   $('#pair').classList.remove('on'); $('#board').style.display = '';
   if (Date.now() - focusAt > 25000) render();      // never redraw under the remote
@@ -150,6 +162,7 @@ function item(i, opts = {}) {
   if (i.repeat) bits.push(`<span class="m">↻</span>`);
   if (i.kind === 'buy' && i.qty) bits.push(`<span class="m">× ${esc(i.qty)}</span>`);
   if (opts.store && i.store) bits.push(`<span class="m">${esc(i.store)}</span>`);
+  if (i.trigger_hit) bits.push(`<span class="wx-hit">☁ ${esc(i.trigger_hit)}</span>`);
   return `<div class="it p${i.priority} ${ticked[i.id] ? 'done' : ''}" tabindex="0" data-id="${i.id}">
     <span class="b"></span><span class="t">${esc(i.title)}</span>${bits.join(' ')}</div>`;
 }
@@ -186,7 +199,7 @@ const PANEL = {
     const leave = live().filter(i => i.before_leave), tp = tips();
     tp.forEach(t => h += `<div class="tip">${esc(t)}</div>`);
     h += leave.length ? draw(leave, 0, {store: true}) : (tp.length ? '' : `<div class="quiet">Nothing to grab.</div>`);
-    return h + `<div class="out" tabindex="0" id="goOut">🚪 Heading out?</div>`;
+    return h + `<div class="out" tabindex="0" id="goOut">🚪 Don't forget</div>`;
   },
   today() {
     const today = localISO();
@@ -203,8 +216,10 @@ const PANEL = {
   },
   todo() {
     const today = localISO(), todo = live().filter(i => i.kind === 'do');
-    const late = todo.filter(i => i.due_date && i.due_date <= today), rest = todo.filter(i => !late.includes(i));
+    const late = todo.filter(i => i.due_date && i.due_date <= today), rest = todo.filter(i => !late.includes(i) && !i.trigger_hit);
     let h = `<h2>To do <span class="c">${todo.length}</span></h2>`;
+    const wxNow = todo.filter(i => i.trigger_hit && !late.includes(i));
+    if (wxNow.length) h += `<h3>Weather says</h3>` + draw(wxNow);
     if (late.length) h += `<h3>Due now</h3>` + draw(late);
     for (const [p, name] of [[1, 'Now'], [2, 'Soon'], [3, 'Someday']]) {
       const g = rest.filter(i => i.priority === p);
@@ -286,10 +301,13 @@ function trim(sel) {
     const r = rows(), last = r[r.length - 1];
     if (last) { last.remove(); gone++; orphans(); }
     else break;
-    if (!more) {
-      more = document.createElement('div'); more.className = 'more';
-      const out = col.querySelector('.out'); out ? col.insertBefore(more, out) : col.appendChild(more);
+    const out = col.querySelector('.out');
+    if (out) {                       // a panel with a button says it on the button: no extra line to make room for
+      out.dataset.base = out.dataset.base || out.innerHTML;
+      out.innerHTML = `${out.dataset.base} · ${gone} more`;
+      continue;
     }
+    if (!more) { more = document.createElement('div'); more.className = 'more'; col.appendChild(more); }
     more.textContent = `+ ${gone} more on the phone`;
   }
 }
@@ -317,7 +335,8 @@ function renderFoot(msg) {
   $('#foot').innerHTML = `${done ? `<span class="ok">✓ ${done} done today</span>` : '<span>Nothing ticked off yet today</span>'}
     ${D && D.review_waiting ? `<span>${D.review_waiting} old items to look over on the phone</span>` : ''}
     <span>▲▼ move · OK ticks off</span>
-    ${layout().panels && !layout().panels.some(p => p.id === 'leave' && p.on) ? '<span class="out" tabindex="0" id="goOut" style="margin:0;padding:.2rem .7rem">🚪 Heading out?</span>' : ''}
+    ${D && D.assistant ? '<span class="out" tabindex="0" id="talkBtn" style="margin:0;padding:.2rem .7rem">🎤 Talk to me</span>' : ''}
+    ${layout().panels && !layout().panels.some(p => p.id === 'leave' && p.on) ? '<span class="out" tabindex="0" id="goOut" style="margin:0;padding:.2rem .7rem">🚪 Don&rsquo;t forget</span>' : ''}
     <span class="r">${esc(msg || (age > 2 ? `Last updated ${age} min ago` : (D && D.tv ? D.tv : '')))}</span>`;
 }
 
@@ -326,6 +345,7 @@ function focusables() { return [...document.querySelectorAll(($('#leave').classL
 function wireFocus() {
   document.querySelectorAll('[tabindex]').forEach(el => el.onfocus = () => { focusAt = Date.now(); });
   const go = $('#goOut'); if (go) go.onclick = openLeave;
+  const tb = $('#talkBtn'); if (tb) tb.onclick = startTalk;
 }
 function move(dir) {
   focusAt = Date.now();
@@ -349,9 +369,11 @@ function move(dir) {
 }
 async function select() {
   focusAt = Date.now();
+  if ($('#talk').classList.contains('on')) { if (lastChanges && lastChanges.length) return undoTalk(); if (!talking) return startTalk(); return; }
   const el = document.activeElement;
   if (!el || !el.dataset) return;
   if (el.id === 'goOut') return openLeave();
+  if (el.id === 'talkBtn') return startTalk();
   const id = +el.dataset.id; if (!id) return;
   const undo = !!ticked[id];
   el.classList.toggle('done', !undo);
@@ -374,6 +396,7 @@ async function post(url, body) {
   return r.json();
 }
 function back() {
+  if ($('#talk').classList.contains('on')) { closeTalk(); return; }
   if ($('#leave').classList.contains('on')) { $('#leave').classList.remove('on'); render(); return; }
   if (document.activeElement) document.activeElement.blur();
   focusAt = 0; if (pending) render();
@@ -392,7 +415,66 @@ document.addEventListener('keydown', e => {
   else if (k === 'Escape' || k === 'Backspace' || k === 'GoBack') { e.preventDefault(); back(); }
 });
 document.addEventListener('click', e => { const el = e.target.closest('[tabindex]'); if (el) { el.focus(); select(); } });
-window.BoardTV = {back, press: a => ({up: () => move('up'), down: () => move('down'), left: () => move('left'), right: () => move('right'), select, back}[a] || (() => {}))()};
+// ---------- talking to the assistant (the remote's mic through the BHS Board app, the TV's own voice back)
+let talking = false, lastChanges = null, talkT;
+function talkShow(you, say, chg, hint) {
+  $('#talk').classList.add('on'); focusAt = Date.now();
+  if (you !== undefined) $('#talkYou').innerHTML = you;
+  if (say !== undefined) $('#talkSay').innerHTML = say;
+  $('#talkChg').innerHTML = chg || ''; $('#talkHint').textContent = hint || '';
+  clearTimeout(talkT);
+}
+function closeTalk() { $('#talk').classList.remove('on'); talking = false; lastChanges = null; if (window.BoardApp) { BoardApp.hush(); BoardApp.stopListening(); } load(); }
+function startTalk() {
+  if (!(D && D.assistant)) { toast('The assistant needs its Claude key on Railway first.'); return; }
+  if (!window.BoardApp) { talkShow('', 'Talking works through the BHS Board app on the TV, or the 💬 on your phone.', '', 'Back closes'); return; }
+  talking = true; lastChanges = null; BoardApp.hush();
+  talkShow('', '<span class="dot3">Listening</span>', '', 'Speak now · Back cancels');
+  BoardApp.listen();
+}
+async function sendTalk(text) {
+  talkShow(`“${esc(text)}”`, '<span class="dot3">Thinking</span>', '', '');
+  try {
+    const r = await fetch('/api/assistant', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({message: text})});
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || 'Something went wrong');
+    lastChanges = j.changes || [];
+    const chg = lastChanges.map(c => `${{added: '+', changed: '✎', done: '✓', reopened: '↺', removed: '✕'}[c.action] || '•'} ${esc(c.title)}`).join(' &nbsp; ');
+    talkShow(undefined, esc(j.reply), chg, (lastChanges.length ? 'OK = undo that · ' : 'OK = say more · ') + 'Back closes');
+    if (window.BoardApp) BoardApp.say(j.reply);
+    talking = false;
+    talkT = setTimeout(() => { if (!talking) closeTalk(); }, 45000);
+  } catch (e) { talkShow(undefined, esc(e.message), '', 'Back closes'); talking = false; }
+}
+async function undoTalk() {
+  const ch = lastChanges; lastChanges = null;
+  await post('/api/assistant/undo', {changes: ch}).catch(() => {});
+  talkShow(undefined, 'Put back the way it was.', '', 'Back closes'); if (window.BoardApp) BoardApp.say('Undone.');
+}
+// ---------- the morning brief: once a day, the first time the board is on between 5 and 11
+async function maybeBrief() {
+  const h = new Date().getHours(), today = localISO();
+  if (PREVIEW || !(D && D.assistant) || h < 5 || h >= 11) return;
+  let last = null; try { last = localStorage.getItem('board.brief'); } catch (e) {}
+  if (last === today) return;
+  try {
+    const r = await fetch('/api/brief', {credentials: 'same-origin'}); const j = await r.json();
+    if (!r.ok || !j.brief) return;
+    try { localStorage.setItem('board.brief', today); } catch (e) {}
+    talkShow('Good morning', esc(j.brief.text), '', 'OK = ask something · Back closes');
+    if (window.BoardApp) BoardApp.say(j.brief.text);
+    talkT = setTimeout(() => { if (!talking) closeTalk(); }, 90000);
+  } catch (e) {}
+}
+window.BoardTV = {back,
+  voiceKey: startTalk,
+  listening: (t, state) => { if (state === 'thinking') talkShow(undefined, '<span class="dot3">Got it</span>'); },
+  partial: t => talkShow(`“${esc(t)}”`),
+  heard: (t, err) => {
+    if (err) { talking = false; talkShow(undefined, err === 'no-permission' ? 'The TV hasn’t let the app use the mic yet (the installer asks).' : err === 'no-recognizer' ? 'This TV has no speech recognizer for apps.' : 'Didn’t catch that.', '', 'OK = try again · Back closes'); return; }
+    if (!t) { talking = false; talkShow(undefined, 'Didn’t catch that.', '', 'OK = try again · Back closes'); return; }
+    sendTalk(t);
+  }, press: a => ({up: () => move('up'), down: () => move('down'), left: () => move('left'), right: () => move('right'), select, back}[a] || (() => {}))()};
 
 // ---------- the leaving list, full screen
 function openLeave() {
@@ -400,13 +482,14 @@ function openLeave() {
   const grab = items.filter(i => i.before_leave), buy = items.filter(i => i.kind === 'buy' && !i.before_leave);
   const by = {}; buy.forEach(i => (by[i.store || 'Anywhere'] = by[i.store || 'Anywhere'] || []).push(i));
   const w = D.weather;
-  $('#leave').innerHTML = `<h1>Heading out</h1>
+  $('#leave').innerHTML = `<h1>Don't forget</h1>
     <div class="sub">${w ? `${w.temp}° and ${esc(w.sky.toLowerCase())} · ${w.high}° / ${w.low}°` : ''}${tips().length ? ' · ' + esc(tips()[0]) : ''}</div>
     <div class="leave-grid">
       <div class="col"><h2>Take / do before you go</h2>${grab.length ? grab.map(i => item(i)).join('') : '<div class="quiet">Nothing on the leaving list.</div>'}</div>
       <div class="col"><h2>While you're out</h2>${Object.keys(by).map(s => `<h3 class="store"><span>${esc(s)}</span><span>${by[s].length}</span></h3>` + by[s].slice(0, 6).map(i => item(i)).join('')).join('') || '<div class="quiet">Nothing to buy.</div>'}</div>
     </div><div class="foot" style="margin-top:1rem"><span>OK ticks off · Back returns to the board</span></div>`;
   $('#leave').classList.add('on');
+  if (grab.length && window.BoardApp) BoardApp.say("Don't forget: " + grab.map(i => i.title).join(', ') + '.');
   $('#leave').querySelectorAll('.col').forEach(c => { c.id = c.id || 'lc' + Math.random().toString(36).slice(2); trim('#' + c.id); });
   wireFocus();
   const f = $('#leave [tabindex]'); if (f) f.focus();

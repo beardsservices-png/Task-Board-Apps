@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Board window</title>
+<style>
+  html,body{margin:0;height:100%;background:#0b0c0e;color:#ecebe6;font:14px system-ui,sans-serif;overflow:hidden}
+  #pic{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+  #cap{position:absolute;left:0;right:0;bottom:0;padding:4px 8px;background:linear-gradient(transparent,#000c);font-size:max(11px,3vw);
+    display:flex;justify-content:space-between;gap:8px;opacity:0;transition:opacity .6s}
+  #cap.on{opacity:1}
+  #msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:10px;font-size:max(12px,4vw);color:#9ba0a7}
+</style>
+</head>
+<body>
+<img id="pic" alt="">
+<div id="cap"><span id="title"></span><span id="pos"></span></div>
+<div id="msg">Loading…</div>
+<script>
+'use strict';
+// The floating window's picture viewer. Left / right (the remote, through the app) flip pictures; a picture
+// just sent from the phone shows by itself.
+const $ = s => document.querySelector(s);
+let pics = [], i = 0, showing = null, capT;
+async function load() {
+  try {
+    const r = await fetch('/api/pics', {credentials: 'same-origin', cache: 'no-store'});
+    if (r.status === 401) { msg('Connect this TV to the board first (it shows a number on the board screen).'); return; }
+    const d = await r.json();
+    pics = d.pics || [];
+    if (d.showing && d.showing !== showing) { showing = d.showing; const k = pics.findIndex(p => String(p.id) === String(showing)); if (k >= 0) i = k; }
+    if (!pics.length) { msg('No pictures yet. On your phone: the board → 📷 → Send a picture to the TV.'); return; }
+    draw();
+  } catch (e) { if (!pics.length) msg('Can’t reach the board right now.'); }
+}
+function msg(t) { $('#msg').textContent = t; $('#msg').style.display = 'flex'; $('#pic').removeAttribute('src'); }
+function draw() {
+  i = (i + pics.length) % pics.length;
+  const p = pics[i], src = `/api/pics/${p.id}/file`;
+  if ($('#pic').getAttribute('src') !== src) $('#pic').src = src;
+  $('#msg').style.display = 'none';
+  $('#title').textContent = p.title || '';
+  $('#pos').textContent = `${i + 1} / ${pics.length}`;
+  $('#cap').classList.add('on'); clearTimeout(capT); capT = setTimeout(() => $('#cap').classList.remove('on'), 2500);
+}
+document.addEventListener('keydown', e => {
+  if (!pics.length) return;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'Enter') { i++; draw(); }
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { i--; draw(); }
+  else return;
+  showing = String(pics[i].id);
+  fetch(`/api/pics/${pics[i].id}/show`, {method: 'POST', credentials: 'same-origin'}).catch(() => {});
+});
+load(); setInterval(load, 8000);
+</script>
+</body>
+</html>

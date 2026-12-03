@@ -1,0 +1,1242 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
+<title>Lifted Tacoma Build</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: build-sheet workbench — 3D model beside the layer controls, the full-width layer grid under them, materials last */
+:root{
+  --bg:#eceef0; --panel:#ffffff; --line:#d3d7dc; --fg:#1d2126; --muted:#5d656e;
+  --accent:#d99a00; --accent-ink:#1d2126; --stage:#e3e6e9; --cell:#f4f5f6; --good:#2f8a4c;
+  --display:"Pixelify Sans", ui-monospace, monospace;
+  --body:"IBM Plex Sans", system-ui, sans-serif;
+  --mono:"IBM Plex Mono", ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#16191d; --panel:#1f2328; --line:#343a42; --fg:#e7eaed; --muted:#9aa3ad;
+  --accent:#f1b419; --accent-ink:#16191d; --stage:#8a9199; --cell:#262b31; --good:#5fc27e; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#16191d; --panel:#1f2328; --line:#343a42; --fg:#e7eaed; --muted:#9aa3ad;
+  --accent:#f1b419; --accent-ink:#16191d; --stage:#8a9199; --cell:#262b31; --good:#5fc27e; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:15px;line-height:1.5;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 96px}
+.wrap{max-width:1320px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+header{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px}
+h1{font-family:var(--display);font-weight:700;font-size:clamp(28px,4vw,40px);line-height:1;margin:0;text-wrap:balance}
+header p{margin:6px 0 0;color:var(--muted);max-width:62ch}
+header>div{min-width:0;flex:1 1 280px}
+.gridhead>*{min-width:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font-family:var(--mono);font-size:13px;border:1px solid var(--line);background:var(--panel);padding:4px 10px;border-radius:4px;font-variant-numeric:tabular-nums}
+.chip b{font-weight:600}
+.main{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:18px;align-items:start}
+@media (max-width:920px){.main{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.stage{position:relative;background:var(--stage);border-radius:4px;aspect-ratio:16/10;width:100%;max-width:100%;touch-action:none;cursor:grab;overflow:hidden}
+.stage:active{cursor:grabbing}
+.stage canvas{width:100%;height:100%;display:block}
+.hint{position:absolute;left:10px;bottom:8px;font-size:12px;font-family:var(--mono);color:#2b3036;opacity:.75;pointer-events:none}
+.loading{position:absolute;inset:0;display:grid;place-items:center;font-family:var(--mono);color:#2b3036;font-size:14px;text-align:center;padding:16px}
+.loading[hidden]{display:none}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,.toggle{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--cell);color:var(--fg);padding:6px 11px;border-radius:4px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.toggle{display:inline-flex;gap:6px;align-items:center;background:transparent}
+.toggle input{accent-color:var(--accent)}
+.stepper{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.stepper .big{font-family:var(--mono);font-weight:600;font-size:28px;line-height:1;font-variant-numeric:tabular-nums;min-width:6.5ch}
+.stepper .big small{font-size:16px;color:var(--muted)}
+.stepper button{font-size:18px;padding:4px 14px;font-weight:600}
+input[type=range]{flex:1;min-width:140px;accent-color:var(--accent)}
+.note{margin:0;color:var(--fg)}
+.note .y{font-family:var(--mono);font-size:12px;color:var(--muted);display:block}
+.gridhead{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.gridbox{overflow:auto;max-height:80vh;border:1px solid var(--line);border-radius:4px;background:var(--cell)}
+.gridbox canvas{display:block}
+.cellinfo{font-family:var(--mono);font-size:13px;color:var(--muted);min-height:1.5em}
+.legend{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px 14px;margin:0;padding:0;list-style:none}
+.legend li{display:flex;align-items:center;gap:8px;font-size:14px;min-width:0}
+.sw{width:22px;height:22px;border-radius:3px;flex:none;display:grid;place-items:center;font-family:var(--mono);font-size:11px;font-weight:600;border:1px solid rgba(127,127,127,.35)}
+.legend .n{margin-left:auto;font-family:var(--mono);font-variant-numeric:tabular-nums}
+.done{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:10px}
+.prog{flex:1;min-width:120px;height:8px;background:var(--cell);border:1px solid var(--line);border-radius:4px;overflow:hidden}
+.prog i{display:block;height:100%;background:var(--good);width:0}
+h2{font-family:var(--display);font-weight:500;font-size:22px;margin:0}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line)}
+th{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600}
+td.num{font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+th.num{text-align:right}
+.tips{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px 22px;margin:0;padding:0;list-style:none}
+.tips li{min-width:0}
+.tips b{display:block;font-size:14px}
+.tips span{color:var(--muted);font-size:14px}
+.sizes{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px 24px}
+.sz{display:flex;flex-direction:column;gap:4px;min-width:0}
+.sz span{font-size:14px;color:var(--muted)}
+.sz b{font-family:var(--mono);color:var(--fg);font-variant-numeric:tabular-nums}
+.sz input{width:100%}
+.runs summary{cursor:pointer;font-weight:600}
+.runs ol{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:6px 22px}
+.runs li{font-size:14px;min-width:0;display:flex;gap:10px;align-items:baseline;border-bottom:1px solid var(--line);padding-bottom:5px}
+.runs .rn{font-family:var(--mono);font-weight:600;flex:none;width:7ch;white-space:nowrap}
+.runs .rs{display:flex;flex-wrap:wrap;gap:4px 10px;min-width:0}
+.runs .r1{display:inline-flex;gap:5px;align-items:center;font-family:var(--mono);font-size:13px;font-variant-numeric:tabular-nums}
+.runs .gap{font-family:var(--mono);font-size:12px;color:var(--muted);border:1px dashed var(--line);border-radius:3px;padding:0 5px}
+.tvruns li.tvgap{background:transparent;border-style:dashed;color:var(--muted);font-size:clamp(15px,1.8vw,22px);padding:4px 14px}
+.dimrow{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+.dimrow select{font:inherit;font-size:13px;padding:5px 8px;border:1px solid var(--line);border-radius:4px;background:var(--cell);color:var(--fg)}
+.diminfo{font-family:var(--mono);font-size:13px;color:var(--fg);font-variant-numeric:tabular-nums;min-width:0}
+.diminfo b{color:var(--accent)}
+.runs .r1 i{width:12px;height:12px;border-radius:2px;border:1px solid rgba(127,127,127,.4);flex:none}
+.layers{display:grid;grid-template-columns:repeat(auto-fill,minmax(34px,1fr));gap:4px}
+.layers button{font-family:var(--mono);font-size:12px;padding:3px 0}
+.layers button.cur{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.layers button.ok{box-shadow:inset 0 -3px 0 var(--good)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.shelf{display:flex;gap:10px;overflow-x:auto;padding-bottom:4px;min-width:0;max-width:100%}
+.wrap>*,.card>*{min-width:0;max-width:100%}
+.bcard{flex:none;width:132px;display:flex;flex-direction:column;gap:6px;padding:8px;text-align:left;background:var(--cell);border:1px solid var(--line);border-radius:5px;cursor:pointer;font:inherit;color:var(--fg)}
+.bcard.cur{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.bcard .th{width:100%;aspect-ratio:4/3;border-radius:3px;background:var(--panel) center/contain no-repeat;image-rendering:pixelated;display:grid;place-items:center;font-family:var(--display);font-size:22px;color:var(--muted)}
+.bcard span{font-size:13px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bcard.add{border-style:dashed;justify-content:center;align-items:center;text-align:center}
+.bcard.add{position:relative;overflow:hidden}
+.bcard.add input{position:absolute;left:0;top:0;width:1px;height:1px;opacity:0}
+.field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.field span{font-size:14px;color:var(--muted)}
+.field b{font-family:var(--mono);color:var(--fg)}
+.field input[type=text],.field input[type=number],.field select{font:inherit;font-size:14px;padding:6px 8px;border:1px solid var(--line);border-radius:4px;background:var(--cell);color:var(--fg);min-width:0;width:100%}
+.danger{border-color:#b3322e;color:#b3322e}
+.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+.tvbtn{font-size:16px;padding:10px 16px}
+.coords{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px 16px}
+.tv{position:fixed;inset:0;z-index:50;background:var(--bg);overflow:auto;display:flex;flex-direction:column;gap:16px;
+  padding-top:max(16px,env(safe-area-inset-top,0px));padding-bottom:max(16px,env(safe-area-inset-bottom,0px));
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.tvtop{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;justify-content:space-between}
+.tvtop .where{font-family:var(--mono);font-size:clamp(20px,3vw,34px);font-weight:600;font-variant-numeric:tabular-nums}
+.tvtop .name{font-family:var(--display);font-size:clamp(18px,2.4vw,26px)}
+.tvstrip{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px}
+.tvstrip canvas{display:block}
+.tvruns{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.tvruns li{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;font-size:clamp(18px,2.3vw,28px);padding:10px 14px;background:var(--panel);border:1px solid var(--line);border-radius:6px}
+.tvruns i{width:1.3em;height:1.3em;border-radius:4px;border:1px solid rgba(127,127,127,.4);flex:none}
+.tvruns .ct{font-family:var(--mono);font-weight:600;font-variant-numeric:tabular-nums}
+.copy{font:inherit;font-size:14px;border:1px solid var(--line);background:var(--cell);color:var(--fg);padding:6px 12px;border-radius:4px;cursor:pointer}
+.tvruns .xyz{font-family:var(--mono);font-size:.75em;color:var(--muted);font-variant-numeric:tabular-nums}
+.tvbottom{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;justify-content:space-between;margin-top:auto}
+.tvbottom canvas{max-width:100%;border:1px solid var(--line);border-radius:4px;background:var(--panel)}
+.tvbtns{display:flex;gap:12px;flex-wrap:wrap}
+.tvbtns button{font-size:clamp(18px,2.2vw,26px);padding:14px 24px}
+.tvprog{font-family:var(--mono);color:var(--muted)}
+.fl{position:fixed;z-index:40;right:max(16px,env(safe-area-inset-right,0px));bottom:max(16px,env(safe-area-inset-bottom,0px));
+  display:flex;align-items:center;gap:6px;padding:6px;background:var(--panel);border:1px solid var(--line);border-radius:999px;box-shadow:0 4px 18px rgba(0,0,0,.18)}
+.fl button{width:48px;height:48px;border-radius:50%;font-size:22px;font-weight:700;padding:0;display:grid;place-items:center;touch-action:none;user-select:none;-webkit-user-select:none}
+.fl .fn{font-family:var(--mono);font-weight:600;font-size:15px;min-width:5.5ch;text-align:center;font-variant-numeric:tabular-nums;line-height:1.1}
+.fl .fn small{display:block;font-size:10px;color:var(--muted);font-weight:400}
+details.counts summary{cursor:pointer;font-family:var(--display);font-size:22px}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1 id="bname">Lifted Tacoma</h1>
+      <p id="bdesc"></p>
+    </div>
+    <div class="chips" id="chips"></div>
+  </header>
+
+  <section class="card" aria-label="My builds">
+    <div class="gridhead"><h2>My builds</h2><span class="cellinfo" id="libinfo">Saved in this browser.</span></div>
+    <div class="shelf" id="shelf"></div>
+  </section>
+
+  <section class="card" aria-label="Size" id="sizecard">
+    <div class="gridhead"><h2>Size</h2>
+      <div class="row"><label class="toggle"><input type="checkbox" id="lock" checked> Keep proportions</label><button id="inch2">1 block = 2 inches</button><button id="reset" class="primary">Reset (1 block = 1 inch)</button></div></div>
+    <div class="sizes">
+      <label class="sz"><span>Length <b id="vL">204</b></span><input type="range" id="sL" min="40" max="222" value="204"></label>
+      <label class="sz"><span>Width <b id="vW">72</b></span><input type="range" id="sW" min="14" max="78" value="72"></label>
+      <label class="sz"><span>Height <b id="vH">83</b></span><input type="range" id="sH" min="16" max="90" value="83"></label>
+    </div>
+    <label class="toggle"><input type="checkbox" id="detail" checked> Detail blocks: stairs and slabs on the edges, button lug nuts and handles, lights on a lever in the cab, antenna, chain coil-overs</label>
+    <div class="cellinfo" id="sizeinfo">Drag a slider and let go to rebuild.</div>
+  </section>
+
+  <section class="card" aria-label="Picture settings" id="piccard" hidden>
+    <div class="gridhead"><h2>Picture settings</h2>
+      <div class="row" id="delrow"><button id="del" class="danger">Delete this build</button></div></div>
+    <div class="sizes">
+      <label class="field"><span>Name</span><input type="text" id="pname" maxlength="40"></label>
+      <label class="sz"><span>Width <b id="vPW">64</b> blocks · height <b id="vPH">64</b></span><input type="range" id="pw" min="8" max="256" value="64"></label>
+      <label class="sz"><span>Thickness <b id="vPT">1</b></span><input type="range" id="pt" min="1" max="8" value="1"></label>
+      <label class="field"><span>Stand it</span><select id="por"><option value="up">Upright, like a wall</option><option value="flat">Flat on the ground</option></select></label>
+      <label class="field"><span>Blocks to use</span><select id="ppal"><option value="cw">Concrete and wool</option><option value="c">Concrete only</option><option value="all">Every full color block</option></select></label>
+      <label class="toggle"><input type="checkbox" id="pbg"> Leave the background empty</label>
+    </div>
+    <div class="cellinfo" id="picinfo">Changes rebuild when you let go. Transparent parts of a PNG are left empty.</div>
+  </section>
+
+  <section class="card" aria-label="3D file settings" id="modelcard" hidden>
+    <div class="gridhead"><h2>3D file settings</h2>
+      <div class="row" id="mdelrow"></div></div>
+    <div class="sizes">
+      <label class="field"><span>Name</span><input type="text" id="mname" maxlength="40"></label>
+      <label class="field"><span>Scale</span><select id="mscale">
+        <option value="1">1 block = 1 inch</option><option value="2">1 block = 2 inches</option><option value="3">1 block = 3 inches</option>
+        <option value="4">1 block = 4 inches</option><option value="6">1 block = 6 inches</option><option value="12">1 block = 1 foot</option>
+        <option value="39.37">1 block = 1 meter (true Minecraft size)</option></select></label>
+      <label class="field"><span>Block</span><select id="mblock"></select></label>
+    </div>
+    <div class="cellinfo" id="modelinfo">Draft Studio exports in real size, so the scale sets how big it comes out.</div>
+  </section>
+
+  <div class="main">
+    <section class="card" aria-label="3D model">
+      <div class="stage" id="stage"><canvas id="cv3"></canvas><div class="loading" id="loading">Building…</div><span class="hint">drag to turn · scroll or pinch to zoom · red post = starting block</span></div>
+      <div class="row">
+        <button data-view="front">Front</button>
+        <button data-view="side">Side</button>
+        <button data-view="rear">Back</button>
+        <button data-view="top">Top</button>
+        <label class="toggle"><input type="checkbox" id="ghost" checked> Show the rest faintly</label>
+      </div>
+    </section>
+
+    <section class="card" aria-label="Layer controls">
+      <button id="tvopen" class="primary tvbtn">TV build mode: one row at a time</button>
+      <div class="stepper">
+        <button id="prev" aria-label="Previous layer">‹</button>
+        <div class="big" id="lnum">1 <small>/ 60</small></div>
+        <button id="next" aria-label="Next layer">›</button>
+        <input type="range" id="slider" min="1" max="60" value="60" aria-label="Layer">
+      </div>
+      <p class="note" id="note"></p>
+      <ul class="legend" id="legend"></ul>
+      <div class="done">
+        <label class="toggle"><input type="checkbox" id="isdone"> Layer finished</label>
+        <div class="prog" aria-hidden="true"><i id="progbar"></i></div>
+        <span class="chip" id="progtxt">0 / 60</span>
+      </div>
+      <div class="layers" id="layers" aria-label="Jump to layer"></div>
+    </section>
+  </div>
+
+  <section class="card" aria-label="Starting block">
+    <div class="gridhead"><h2>Starting block</h2><button id="aclear">Clear</button></div>
+    <p class="note" id="anchornote"></p>
+    <div class="coords">
+      <label class="field"><span>X</span><input type="number" id="ax" inputmode="numeric"></label>
+      <label class="field"><span>Y</span><input type="number" id="ay" inputmode="numeric"></label>
+      <label class="field"><span>Z</span><input type="number" id="az" inputmode="numeric"></label>
+      <label class="field"><span>Columns run toward</span><select id="acol"><option value="E">East (+X)</option><option value="W">West (−X)</option><option value="S">South (+Z)</option><option value="N">North (−Z)</option></select></label>
+      <label class="field"><span>Rows run toward</span><select id="arow"></select></label>
+    </div>
+    <div class="cellinfo" id="anchorinfo">Fill in X, Y and Z to see in-game coordinates on every row.</div>
+  </section>
+
+  <section class="card" aria-label="Layer plan">
+    <div class="gridhead">
+      <h2 id="gridtitle">Layer 1</h2>
+      <div class="row">
+        <label class="toggle"><input type="checkbox" id="below" checked> Show layer below</label>
+        <label class="toggle"><input type="checkbox" id="hollow" checked> Skip hidden blocks</label>
+        <button id="zout" aria-label="Zoom out">−</button>
+        <button id="zfit">Fit</button>
+        <button id="zin" aria-label="Zoom in">+</button>
+      </div>
+    </div>
+    <div class="gridbox" id="gridbox"><canvas id="grid"></canvas></div>
+    <div class="dimrow"><label class="toggle" style="padding:0;border:0">Measure <select id="dimsel" aria-label="Measure which blocks"><option value="">all blocks</option></select></label>
+      <span class="diminfo" id="diminfo"></span></div>
+    <div class="cellinfo" id="cellinfo">Tap two squares to measure between them. Hover or tap to see a block and its position.</div>
+    <div class="dimrow"><span class="diminfo" id="measinfo"></span><button id="measclear" hidden>Clear measurement</button></div>
+    <details class="runs" id="runsbox" open><summary>Row by row, for this layer</summary><ol id="runs"></ol></details>
+  </section>
+
+  <section class="card">
+    <details class="counts"><summary>Block counts</summary>
+      <div class="tablewrap"><table>
+        <thead><tr><th>Block</th><th>Used for</th><th class="num">Blocks</th><th class="num">Stacks of 64</th></tr></thead>
+        <tbody id="mats"></tbody>
+      </table></div>
+    </details>
+  </section>
+
+  <section class="card">
+    <h2>How to read the plan</h2>
+    <ul class="tips">
+      <li><b>One square = one block</b><span>Columns run left to right on the grid, rows top to bottom. On the truck, col 1 is the bull bar and row 1 is the passenger side. Thick lines every 10.</span></li>
+      <li><b>Starting block</b><span>Col 1, row 1, layer 1 is the corner everything is measured from. It's the red post in the 3D view and the red square on layer 1.</span></li>
+      <li><b>TV build mode</b><span>Shows one row at a time, big. Tap "Done, next row" after each one; it remembers where you stopped.</span></li>
+      <li><b>From a picture</b><span>Add any PNG or JPG and it becomes a block build, saved in this browser. Transparent parts of a PNG are left empty.</span></li>
+      <li><b>From Draft Studio</b><span>In Draft Studio, export STL or OBJ, then add that file here with "From a picture or 3D file". It comes in at its real size; pick how many inches each block is.</span></li>
+      <li><b>Skip hidden blocks</b><span>Leaves out blocks nobody can see from outside, so solid shapes are built as shells.</span></li>
+      <li><b>Commands</b><span>With the starting block filled in, TV build mode gives a ready /fill command for each run, so one command places a whole line. All the commands are in the <a href="https://claude.ai/artifact/Jg2ZK9nHkyVzkv5LFSoe5V" target="_blank" rel="noopener">Bedrock Command Guide</a>.</span></li>
+      <li><b>Glass sits flush</b><span>Use full stained-glass blocks, not panes.</span></li>
+    </ul>
+  </section>
+</div>
+
+<div class="fl" id="fl" aria-label="Change layer">
+  <button id="fldn" aria-label="Layer down">▼</button>
+  <span class="fn" id="flnum">1<small>layer</small></span>
+  <button id="flup" aria-label="Layer up">▲</button>
+</div>
+
+<div class="tv" id="tv" hidden role="dialog" aria-label="TV build mode">
+  <div class="tvtop">
+    <span class="name" id="tvname"></span>
+    <span class="where" id="tvwhere"></span>
+    <span class="tvprog" id="tvprog"></span>
+    <button id="tvexit" class="tvbtn">Exit</button>
+  </div>
+  <div class="tvstrip"><canvas id="tvrow"></canvas></div>
+  <ol class="tvruns" id="tvruns"></ol>
+  <div class="tvbottom">
+    <canvas id="tvmap"></canvas>
+    <div class="tvbtns"><button id="tvback">◀ Back</button><button id="tvskip">Skip</button><button id="tvnext" class="primary">Done, next row ▶</button></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+// ---------- block catalog: index = voxel value ----------
+const CAT=[null], CATIDX={};
+function addBlock(name,c,ex){ex=ex||{};
+  if(CATIDX[name]){Object.assign(CAT[CATIDX[name]],ex);return CATIDX[name];}
+  CAT.push(Object.assign({name,c,m:c},ex));return CATIDX[name]=CAT.length-1;}
+const B=addBlock('Black Concrete','#24272d',{m:'#080a0f',use:'Body, hood, doors, roof, fender flares, mirrors, wheel tubs'});
+const T=addBlock('Black Wool','#34353b',{m:'#141519',use:'Tires'});
+const P=addBlock('Polished Blackstone','#3d3c41',{m:'#35303b',use:'Hard bed cover, rim spokes, dashboard, bed liner, door handles'});
+const G=addBlock('Gray Concrete','#5a6067',{m:'#373a3e',use:'Frame, axles, diffs, driveshaft, shocks, steering wheel'});
+const I=addBlock('Iron Block','#dcdfe1',{use:'Chrome bull bar tube, wheel center caps, headlight projectors'});
+const S_=addBlock('Smooth Stone','#a9aaaa',{m:'#9e9e9e',use:'Tube running boards, rim lip rings, rear bumper'});
+const W=addBlock('Light Gray Stained Glass','#a7b0b8',{glass:.5,use:'Windshield and windows'});
+const H=addBlock('White Stained Glass','#f3f5f6',{glass:.85,use:'Headlights, reverse lights'});
+const Yc=addBlock('Yellow Concrete','#f1b419',{m:'#f1af15',use:'Headlight inner trim'});
+const O=addBlock('Orange Concrete','#e0650f',{m:'#e06101',use:'Side marker lights'});
+const R=addBlock('Red Concrete','#a8282c',{m:'#8e2121',use:'Tail lights'});
+const K=addBlock('Blackstone','#16131a',{m:'#2a2328',use:'Mesh grille, LED bar housing, intake, rim recess, door seams, scoop vent'});
+const Q=addBlock('Quartz Block','#ede8e2',{use:'TACOMA badge, TRD Sport decal'});
+const F=addBlock('Sea Lantern','#d6ece8',{m:'#acc8be',use:'LED light bar, fog lights'});
+const U=addBlock('Gray Wool','#62676d',{m:'#3e4447',use:'Seats and headrests'});
+const TACODE={[B]:'B',[T]:'T',[P]:'P',[G]:'G',[I]:'I',[S_]:'S',[W]:'W',[H]:'H',[Yc]:'Y',[O]:'O',[R]:'R',[K]:'K',[Q]:'Q',[F]:'F',[U]:'U'};
+
+// colors for pictures (Minecraft's average texture colors)
+const DYES=['White','Orange','Magenta','Light Blue','Yellow','Lime','Pink','Gray','Light Gray','Cyan','Purple','Blue','Brown','Green','Red','Black'];
+const CONC=['#cfd5d6','#e06101','#a9309f','#2489c7','#f1af15','#5ea918','#d5658f','#373a3e','#7d7d73','#157788','#64209c','#2d2f8f','#603c20','#495b24','#8e2121','#080a0f'];
+const WOOLC=['#e9ecec','#f07613','#bd44b3','#3aafd9','#f8c627','#70b919','#ed8dac','#3e4447','#8e8e86','#158991','#792aac','#35399d','#724728','#546d1b','#a12722','#141519'];
+const TERC=['#d1b2a1','#a15325','#95576c','#716c89','#ba8523','#677534','#a04d4e','#392a23','#876b62','#575b5b','#764656','#4a3b5b','#4d3323','#4c532a','#8f3d2e','#251610'];
+const OTHER=[['Terracotta','#985e43'],['Quartz Block','#ece6df'],['Smooth Stone','#9e9e9e'],['Stone','#7d7d7d'],['Iron Block','#dcdcdc'],['Gold Block','#f6d03d'],['Diamond Block','#62ede4'],['Emerald Block','#2acb57'],['Lapis Lazuli Block','#1f438c'],['Redstone Block','#af1805'],['Coal Block','#101010'],['Snow Block','#f9fefe'],['Sandstone','#d8cb9b'],['Red Sandstone','#ba631d'],['Oak Planks','#a2834f'],['Spruce Planks','#735531'],['Birch Planks','#c0af79'],['Dark Oak Planks','#422b14'],['Acacia Planks','#a85a32'],['Jungle Planks','#a07351'],['Cherry Planks','#e2b2ac'],['Prismarine','#639c97'],['Dark Prismarine','#335b4b'],['Purpur Block','#a97da9'],['End Stone','#dbde9e'],['Nether Bricks','#2c161a'],['Blackstone','#2a2328'],['Deepslate','#505053'],['Bricks','#976253'],['Packed Ice','#8db4fa'],['Honeycomb Block','#e5941e']];
+const concIdx=DYES.map((d,i)=>addBlock(d+' Concrete',CONC[i],{m:CONC[i]}));
+const woolIdx=DYES.map((d,i)=>addBlock(d+' Wool',WOOLC[i],{m:WOOLC[i]}));
+const terrIdx=DYES.map((d,i)=>addBlock(d+' Terracotta',TERC[i],{m:TERC[i]}));
+const otherIdx=OTHER.map(([n,c])=>addBlock(n,c,{m:c}));
+const BI=addBlock('Blue Ice','#74a8fd'),GRV=addBlock('Gravel','#837f7e'),SBR=addBlock('Stone Bricks','#7a7a7a'),COB=addBlock('Cobblestone','#7f7f7f'),
+  GLS=addBlock('Glowstone','#e3c27a',{m:'#aa8f55'}),GLA=addBlock('Glass','#c9e4e8',{glass:.35}),
+  SHR=addBlock('Shroomlight','#f19e46'),PDS=addBlock('Polished Deepslate','#4a4a4f');
+// detail blocks (only with "Detail blocks" on). shape = how they draw in 3D; hand = no /fill command, place by hand.
+const ZD={};
+for(const [k,dir] of [['f','front'],['b','back'],['p','passenger side'],['d','driver side']])
+  ZD[k]=addBlock(`Blackstone Stairs, tall side to the ${dir}`,'#1f1b24',{m:'#2a2328',shape:'stair'+k,hand:1,use:'Softened top edges of the body'});
+const ZS=addBlock('Blackstone Slab (bottom half)','#1f1b24',{m:'#2a2328',shape:'slab',hand:1,use:'Softened corners of the body'});
+const NUT=addBlock('Stone Button','#9a9a9a',{shape:'button',hand:1,use:'Lug nuts'});
+const HDL=addBlock('Polished Blackstone Button','#3d3c41',{shape:'button',hand:1,use:'Door handles'});
+const LMP=addBlock('Redstone Lamp','#f4c76a',{m:'#a0693b',glow:1,use:'Headlights, tail lights and brake light that really light up'});
+const RSB=addBlock('Redstone Block','#af1805',{keep:1,use:'Hidden behind each lamp to keep it lit'});
+const RGL=addBlock('Red Stained Glass','#c0392b',{glass:.6,use:'Tail light and brake light lenses'});
+const BAR_=addBlock('Iron Bars','#b9bcbf',{shape:'thin',hand:1,use:'Antenna'});
+const CHN=addBlock('Chain','#4a4f57',{shape:'thin',hand:1,use:'Coil-over shocks in the wheel wells'});
+const LEV=addBlock('Lever','#7a6a55',{shape:'thin',hand:1,use:'Light switch, on the cab side of the firewall'});
+const DUST=addBlock('Redstone Dust','#c4221b',{shape:'dust',hand:1,use:'Wire from the lever to the lights'});
+const REP={};
+for(const [k,dir] of [['f','front'],['b','back'],['p','passenger side'],['d','driver side']])
+  REP[k]=addBlock(`Redstone Repeater, arrow toward the ${dir}`,'#9b8f8f',{shape:'rep',hand:1,use:'Boosts the wire every 15 blocks'});
+const WHT=CATIDX['White Concrete'];
+Object.assign(TACODE,{[LEV]:'Lv',[DUST]:'rd',[REP.f]:'>f',[REP.b]:'>b',[REP.p]:'>p',[REP.d]:'>d',[ZD.f]:'Zf',[ZD.b]:'Zb',[ZD.p]:'Zp',[ZD.d]:'Zd',[ZS]:'Zs',[NUT]:'n',[HDL]:'h',[LMP]:'L',[RSB]:'X',[RGL]:'Rg',[BAR_]:'|',[CHN]:'C',[WHT]:'Wh'});
+CAT[WHT].use='Rear license plate';
+for(const g of ['Sea Lantern','Glowstone','Shroomlight'])CAT[CATIDX[g]].glow=1;
+addBlock('Moss Block','#596d2d');addBlock('Dark Oak Log','#3c2b1a');addBlock('Cherry Leaves','#e6a8c8');
+const PALS={c:concIdx,cw:[...concIdx,...woolIdx],all:[...new Set([...concIdx,...woolIdx,...terrIdx,...otherIdx])]};
+
+// ---------- the truck, as a shape sampled at 4 blocks per unit ----------
+let SX=4,SY=4,SZ=4,X,Y,Z,N,vox,exposed,TH=.3,TB=.5;
+const WHEELS=[7.5,30.5], WY=3.5;
+const BAR=[[[0.75,3.5,2.9],[0.5,7.3,2.9]],[[0.75,3.5,10.1],[0.5,7.3,10.1]],[[0.5,7.3,2.9],[0.45,8.1,3.9]],[[0.45,8.1,3.9],[0.45,8.1,9.1]],[[0.45,8.1,9.1],[0.5,7.3,10.1]],[[0.6,4.6,2.9],[1.2,4.6,2.9]],[[0.6,4.6,10.1],[1.2,4.6,10.1]]];
+function segDist(p,a,b){const ab=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],ap=[p[0]-a[0],p[1]-a[1],p[2]-a[2]];
+  const t=Math.max(0,Math.min(1,(ap[0]*ab[0]+ap[1]*ab[1]+ap[2]*ab[2])/(ab[0]*ab[0]+ab[1]*ab[1]+ab[2]*ab[2])));
+  return Math.hypot(ap[0]-ab[0]*t,ap[1]-ab[1]*t,ap[2]-ab[2]*t);}
+const xs=y=>13.2+(y-10.45)*0.75;                      // windshield slope
+const roof=x=>15-Math.pow((x-20.2)/4.7,2)*0.35;        // gently curved roof
+function topLine(x){if(x<2.5)return 9.6+(x-1)*0.4/1.5; if(x<13.2)return 10+(x-2.5)*0.04; return 10.6;}
+function logo(c,y){
+  const e1=(c/0.95)**2+((y-7.85)/0.62)**2; if(e1>=0.6&&e1<=1)return true;
+  const e2=(c/0.7)**2+((y-8.12)/0.26)**2; if(e2>=0.45&&e2<=1)return true;
+  const e3=(c/0.28)**2+((y-7.68)/0.48)**2; return e3>=0.4&&e3<=1;
+}
+function interior(x,y,c,az){
+  if(x<15.2&&y>=9.3&&y<=10.6)return P;                                   // dash
+  const rr=Math.hypot(y-10.25,c-2.9);
+  if(x>=15.6&&x<16&&(Math.abs(rr-0.6)<0.15||(rr<0.6&&Math.abs(y-10.25)<0.13)))return G; // steering wheel
+  for(const s of[-3,3]){const d=Math.abs(c-s);
+    if(d<1.4){if(x>=16.5&&x<18.6&&y<7)return U; if(x>=18.6&&x<19.3&&y<10.8)return U;}
+    if(d<0.7&&x>=18.6&&x<19.2&&y>=11&&y<11.9)return U;}
+  if(az<4.6){if(x>=21.2&&x<23.4&&y<7)return U; if(x>=23.6&&x<24.4&&y<10.9)return U;
+    for(const s of[-3,0,3])if(Math.abs(c-s)<0.6&&x>=23.6&&x<24.3&&y>=11&&y<11.8)return U;}
+  return 0;
+}
+function classify(x,y,z){
+  const c=z-6.5, az=Math.abs(c);
+  // wheels: tread grooves, 8-spoke rims, hub cap
+  for(const cx of WHEELS){const dx=x-cx,dy=y-WY,r=Math.hypot(dx,dy);
+    if(r<=3.5&&az>=4.3){const out=6.5-az;
+      if(r>3.15&&(out<0.25||az<4.55))return 0;
+      if(r>2.35){if(r>3.2){const a=Math.atan2(dy,dx);if(Math.floor((a+Math.PI)/(2*Math.PI)*30)%2&&out>0.5&&out<1.7)return 0;}return T;}
+      if(out<0.25){const a=Math.atan2(dy,dx); if(r<0.6)return I; if(r>1.9)return(Math.floor((a+Math.PI)/(2*Math.PI)*24)%4===0)?P:S_; const seg=Math.PI/4; let m=((a%seg)+seg)%seg; m=Math.min(m,seg-m); return (m*r<0.28||r<0.8)?P:0;}
+      return out<0.5?K:G;
+    }}
+  // bull bar and skid plates
+  if(x<1.3)for(const[a,b]of BAR)if(segDist([x,y,z],a,b)<0.46)return I;
+  if(x>=0.2&&x<0.85&&y>=6.0&&y<6.75&&z>=3.3&&z<=9.7)return x<0.5&&z>3.5&&z<9.5?F:K;
+  // underneath: frame, axles, diffs, shocks, driveshaft
+  if(y<5&&x>=3&&x<36){
+    if(y>=4.1&&y<4.9&&az>=2.6&&az<3.25)return G;
+    for(const cx of WHEELS){if(Math.hypot(x-cx,y-WY)<0.42&&az<4.4)return G; if(Math.hypot(x-cx,y-3.4,c)<1.05)return G;
+      if(Math.hypot(x-(cx+1.3),az-3.3)<0.32&&y>=3.5)return G;}
+    if(x>8.5&&x<29.5&&Math.hypot(y-3.7,c)<0.3)return G;
+  }
+  if(x>=35&&x<37&&y>=3.55&&y<4&&az<0.35)return G;                         // hitch receiver
+  if(x>=33&&x<36.4&&Math.hypot(y-4.1,c+3.6)<0.22)return G;                  // exhaust tip, passenger side
+  // mirrors, running boards, fender flares, wheel wells
+  if(x>=14.2&&x<15.4&&y>=10.8&&y<12.2&&az>=5.3)return B;
+  if(x>=14.6&&x<15.1&&y>=10.5&&y<11&&az>=4.8&&az<5.5)return B;
+  if(x>=13.5&&x<25.5&&Math.hypot(y-4.45,az-5.55)<0.42)return S_;
+  if(x>=13.5&&x<25.5&&y>=4.65&&y<5.1&&az>=5&&az<5.5&&(x%3)<0.4)return K;
+  for(const cx of WHEELS){const r=Math.hypot(x-cx,y-WY);
+    if(r>=4.25&&r<5&&y>=4.2&&az>=4.9&&az<6.3)return B;
+    if(r<4.25&&az>3.5)return 0;}
+  // hood scoop
+  const t=topLine(x);
+  if(x>=5&&x<10.5&&az<2.2&&y>=t&&y<t+0.65*Math.min(1,(x-5)/0.8+0.3))return(x<5.4&&az<1.8&&y>t+0.12)?K:B;
+  // body envelope
+  if(x<1||x>=37)return 0;
+  const bot=(x<3||x>=36)?4:5; if(y<bot)return 0;
+  const inCab=x>=13.2&&x<24.9;
+  if(inCab?!(y<=10.45||(x>=xs(y)&&y<=roof(x))):y>t)return 0;
+  const tt=inCab?roof(x):t;
+  let h=5.5; if(x<2.2)h-=(2.2-x)*(2.2-x)*0.45;
+  if(inCab&&y>10.6)h=5.35-(y-10.6)*0.22;
+  if(y>tt-0.5)h-=(y-(tt-0.5))*0.9;
+  if(y<bot+0.35)h-=(bot+0.35-y)*0.8;
+  if(az>h)return 0;
+  const side=az>h-TH;
+  // nose
+  if(x<1.5){
+    if(y>=8&&y<9.7&&az>=3&&az<5.1){if(az<3.5)return Yc; if(Math.hypot(az-4.1,y-8.85)<0.45)return I; return H;}
+    if(az<2.9&&y>=6&&y<9.4){
+      if(az>2.6||y>9.15||y<6.25)return B;
+      if(x<1.25)return(Math.floor(y*SY)+Math.floor(z*SZ))%2?K:0;
+      return K;}
+    if(y>=4.75&&y<5.75&&az<2.5)return x<1.25?0:K;
+    if(Math.hypot(az-4,y-5.4)<0.45)return F;
+  }
+  if(side&&x<3.2&&y>=8&&y<9.7)return(x>=2.6&&y<8.6)?O:H;
+  // tail
+  if(x>=36){
+    if(y<5.25)return S_;
+    if(y>=7.2&&y<10.2&&az>=4.1&&(x>=36.75||side))return(y>=8.2&&y<8.7)?H:R;
+    if(x>=37-TB/2&&y>=9.4&&y<9.9&&az<0.8)return P;
+    if(x>=37-TB/2&&y>=5.35&&y<6.55&&az<1.15)return(y<5.5||y>=6.4||az>=1.0)?K:WHT;   // rear license plate
+  }
+  // door seams, handles, badge
+  if(side&&y>=5.5&&y<10.4){
+    if((x>=13.6&&x<13.85)||(x>=19.4&&x<19.65))return K;
+    if(y>=9.5&&y<9.8&&((x>=17.2&&x<18)||(x>=22.6&&x<23.4)))return P;
+    if(x>=10.5&&x<12.5&&y>=8.5&&y<8.75)return Q;
+    if(x>=32.6&&x<35.4&&y>=8.55&&y<9.35)return Math.floor(x*SX)%4===3?B:Q;
+    if(c>0&&x>=27.6&&x<28.9&&y>=8.0&&y<9.2&&(x<27.75||x>=28.75||y<8.15||y>=9.05))return K;   // fuel door
+  }
+  // cab: windshield, side glass, pillars, rear glass, interior
+  if(inCab){
+    if(y>10.45){const rt=roof(x);
+      if(y>rt-TH)return B;
+      if(x<xs(y)+TH){if(y<10.72&&az>0.45&&az<4.1&&az<h-TH-0.15)return K;            // wiper arms
+        return(az<h-TH-0.15&&y<rt-TH-0.15)?W:B;}
+      if(x>=24.9-TH){if(y>=14.2&&az<0.9)return R;                                      // third brake light
+        if(y>=11&&y<14.2&&az<2.6)return Math.abs(az-0.9)<0.12?K:W;                     // sliding rear window
+        return B;}
+      if(side)return(y>=10.75&&y<rt-0.4&&((x>=xs(y)+0.65&&x<19.2)||(x>=19.9&&x<24.3)))?W:B;
+    }
+    if(x>=13.6&&x<24.9-TH&&y>5.75&&!side)return interior(x,y,c,az);
+    return B;
+  }
+  // gap between cab and bed
+  if(x>=24.9&&x<25.15&&y>5.5)return 0;
+  // bed
+  if(x>=25.15+TB&&x<37-TB&&az<h-TB){
+    if(y>10.6-TH)return P;
+    if(y>6.25)return(Math.hypot(x-30.5,y-WY)<4.75&&az>3.5)?B:0;
+    if(y>5.75)return P;
+  }
+  return B;
+}
+
+
+const id=(i,j,k)=>(j*Z+k)*X+i;
+const isGlass=v=>v&&CAT[v].glass;
+const solidAt=(i,j,k)=>{if(i<0||j<0||k<0||i>=X||j>=Y||k>=Z)return false;const v=vox[id(i,j,k)];return v&&!isGlass(v)&&!CAT[v].shape;};
+function computeExposed(){
+  exposed=new Uint8Array(N);
+  for(let j=0;j<Y;j++)for(let k=0;k<Z;k++)for(let i=0;i<X;i++){const n=id(i,j,k);if(!vox[n])continue;
+    exposed[n]=!(solidAt(i+1,j,k)&&solidAt(i-1,j,k)&&solidAt(i,j+1,k)&&solidAt(i,j-1,k)&&solidAt(i,j,k+1)&&solidAt(i,j,k-1))?1:0;}
+}
+function detailTacoma(){
+  const at=(i,j,k)=>(i<0||j<0||k<0||i>=X||j>=Y||k>=Z)?-1:vox[id(i,j,k)];
+  const put=(i,j,k,v)=>{if(i>=0&&j>=0&&k>=0&&i<X&&j<Y&&k<Z)vox[id(i,j,k)]=v;};
+  const I_=x=>Math.floor(x*SX),J_=y=>Math.floor(y*SY),K_=z=>Math.floor(z*SZ);
+  // stairs and slabs soften every top edge of the black body
+  const edits=[];
+  for(let j=1;j<Y;j++)for(let k=0;k<Z;k++)for(let i=0;i<X;i++){
+    if(vox[id(i,j,k)]!==B||at(i,j+1,k)>0)continue;
+    if(!(at(i,j-1,k)>0))continue;
+    const op={f:at(i-1,j,k)===0,b:at(i+1,j,k)===0,p:at(i,j,k-1)===0,d:at(i,j,k+1)===0};
+    const n=op.f+op.b+op.p+op.d;
+    if(n===1){const o=op.f?'f':op.b?'b':op.p?'p':'d';edits.push([i,j,k,ZD[{f:'b',b:'f',p:'d',d:'p'}[o]]]);}
+    else if(n===2&&!(op.f&&op.b)&&!(op.p&&op.d))edits.push([i,j,k,ZS]);
+  }
+  for(const [i,j,k,v] of edits)put(i,j,k,v);
+  // lug nuts: five stone buttons round each hub, on both outer wheel faces
+  for(const cx of WHEELS)for(let q=0;q<5;q++){const a=Math.PI/2+q*2*Math.PI/5,i=I_(cx+Math.cos(a)*0.72),j=J_(WY+Math.sin(a)*0.72);
+    put(i,j,0,NUT);put(i,j,Z-1,NUT);}
+  // door handles: buttons on the outer face
+  for(let j=J_(9.5);j<=J_(9.8);j++)for(const [x0,x1] of [[17.2,18],[22.6,23.4]])for(let i=I_(x0);i<I_(x1);i++)
+    for(const k of [0,Z-1]){const dir=k?-1:1;let kk=k;while(kk>=0&&kk<Z&&at(i,j,kk)===0)kk+=dir;if(at(i,j,kk)===P)put(i,j,kk,HDL);}
+  // ---- lights on a lever: lever in the cab, redstone dust and repeaters to the headlights and tail lights ----
+  const solid=v=>v>0&&!CAT[v].glass&&!CAT[v].shape;
+  const support=(i,j,k)=>{if(!solid(at(i,j-1,k)))put(i,j-1,k,B);};
+  // headlights: clear glass lens (the chrome projector moves behind it), chrome reflector behind, a glowing plus in the middle
+  const iLp=I_(1.5),jh=J_(8.85),kHP=K_(6.5-4.1),kHD=K_(6.5+4.1);
+  for(let j=0;j<Y;j++)for(let k=0;k<Z;k++)for(let i=0;i<iLp;i++)if(at(i,j,k)===I&&Math.hypot(Math.abs(k+.5-Z/2)/SZ-4.1,(j+.5)/SY-8.85)<0.6)put(i,j,k,H);
+  for(let j=0;j<Y;j++)for(let k=0;k<Z;k++){if(at(iLp-1,j,k)===H&&solid(at(iLp,j,k)))put(iLp,j,k,I);}
+  for(const kc of [kHP,kHD]){put(iLp,jh,kc,I);for(const [dj,dk] of [[1,0],[-1,0],[0,1],[0,-1]])put(iLp,jh+dj,kc+dk,LMP);}
+  // tail lights: red glass lens, red behind it, a glowing plus in the middle
+  for(let j=0;j<Y;j++)for(let k=0;k<Z;k++)if(at(X-1,j,k)===R)put(X-1,j,k,RGL);
+  const iTp=X-2,jt=J_(9.45),kTP=K_(6.5-4.8),kTD=K_(6.5+4.8);
+  for(const kc of [kTP,kTD]){put(iTp,jt,kc,R);for(const [dj,dk] of [[1,0],[-1,0],[0,1],[0,-1]])put(iTp,jt+dj,kc+dk,LMP);}
+  // wiring: each route is a list of cells from its power source; repeaters go in every 15 blocks on flat stretches
+  const DIRK={'-1,0':'f','1,0':'b','0,-1':'p','0,1':'d'};
+  function lay(cells,s0){let st=s0;
+    for(let q=0;q<cells.length;q++){const [i,j,k]=cells[q];if(q>0)st--;
+      const pv=cells[q-1],nx=cells[q+1];
+      const flat=pv&&nx&&pv[1]===j&&nx[1]===j&&(pv[0]===i||pv[2]===k)&&(nx[0]===i||nx[2]===k)&&(pv[0]-i===i-nx[0])&&(pv[2]-k===k-nx[2]);
+      if(st<=4&&flat){put(i,j,k,REP[DIRK[(nx[0]-i)+','+(nx[2]-k)]]);st=16;}
+      else put(i,j,k,DUST);
+      support(i,j,k);
+      if(nx&&nx[1]>j)put(i,j+1,k,0);               // room for the wire to climb a step
+    }
+    return st;}
+  function run(c,di,dj,dk,n){const out=[];let [i,j,k]=c;for(let t=0;t<n;t++){i+=di;j+=dj;k+=dk;out.push([i,j,k]);}return out;}
+  function climb(c,di,n){const out=[];let [i,j,k]=c;let done=0;    // up one block per block across, with a 3-block landing every 9 steps
+    while(done<n){const st=Math.min(9,n-done);for(let t=0;t<st;t++){i+=di;j+=1;out.push([i,j,k]);}done+=st;if(done<n)for(let t=0;t<3;t++){i+=di;out.push([i,j,k]);}}
+    return out;}
+  const last=a=>a[a.length-1];
+  const iL=I_(13.6),jL=J_(5.75)+1,kL=K_(6.5);
+  put(iL-1,jL,kL,B);put(iL,jL,kL,LEV);                                     // lever on the firewall, center of the dash, at floor level
+  // to the headlights
+  let A=[[iL-2,jL,kL]];A=A.concat(climb(last(A),-1,jh-jL));
+  const iC=iLp+2;A=A.concat(run(last(A),-1,0,0,last(A)[0]-iC));
+  let sJ=lay(A,15);
+  for(const kc of [kHP,kHD]){const dk=Math.sign(kc-kL);const Bc=run(last(A),0,0,dk,Math.abs(kc-kL)).concat([[iC-1,jh,kc]]);lay(Bc,sJ);}
+  // to the tail lights: along the cab floor, through the back wall, along the bed floor, up to the tail lights
+  const iX=X-3;let R_=[[iL+1,jL,kL]];
+  const climbN=jt-jL,climbLen=climbN+Math.floor((climbN-1)/9)*3;
+  R_=R_.concat(run(last(R_),1,0,0,(iX-1-climbLen)-(iL+1)));R_=R_.concat(climb(last(R_),1,climbN));
+  if(last(R_)[0]<iX-1)R_=R_.concat(run(last(R_),1,0,0,iX-1-last(R_)[0]));
+  sJ=lay(R_,15);
+  for(const kc of [kTP,kTD]){const dk=Math.sign(kc-kL);const Bc=run(last(R_),0,0,dk,Math.abs(kc-kL)).concat([[iX,jt,kc]]);lay(Bc,sJ);}
+  // antenna: iron bars up from the driver-side cowl
+  {const i=I_(13.4),k=K_(11.6);let j=Y-1;while(j>0&&!(at(i,j,k)>0))j--;for(let h=1;h<=Math.round(4.4*SY)&&j+h<Y;h++)if(at(i,j+h,k)===0)put(i,j+h,k,BAR_);}
+  // coil-over shocks become chain
+  for(const cx of WHEELS)for(const zc of [6.5-3.3,6.5+3.3]){const i=I_(cx+1.3),k=K_(zc);
+    for(let j=J_(3.5);j<J_(5);j++){for(let di=-2;di<=2;di++)for(let dk=-2;dk<=2;dk++)if(at(i+di,j,k+dk)===G)put(i+di,j,k+dk,0);if(at(i,j,k)===0)put(i,j,k,CHN);}}
+}
+function voxelTacoma(lx,wz,hy){
+  X=lx;Z=wz;Y=hy;SX=X/37;SZ=Z/13;SY=Y/15;const sm=Math.min(SX,SY,SZ);TH=Math.max(.3,1.05/sm);TB=Math.max(.5,1.05/sm);
+  N=X*Y*Z;vox=new Uint8Array(N);
+  for(let j=0;j<Y;j++)for(let k=0;k<Z;k++)for(let i=0;i<X;i++)vox[id(i,j,k)]=classify((i+.5)/SX,(j+.5)/SY,(k+.5)/SZ);
+  if($('detail').checked)detailTacoma();
+  computeExposed();
+}
+
+// ---------- pictures ----------
+function toLab(hex){const n=parseInt(hex.slice(1),16);return rgbLab(n>>16,n>>8&255,n&255);}
+function rgbLab(r,g,b){const f=c=>{c/=255;return c>0.04045?Math.pow((c+0.055)/1.055,2.4):c/12.92;};
+  const R1=f(r),G1=f(g),B1=f(b);
+  let x=(R1*.4124+G1*.3576+B1*.1805)/.95047,y=(R1*.2126+G1*.7152+B1*.0722),z=(R1*.0193+G1*.1192+B1*.9505)/1.08883;
+  const h=t=>t>0.008856?Math.cbrt(t):7.787*t+16/116;x=h(x);y=h(y);z=h(z);return[116*y-16,500*(x-y),200*(y-z)];}
+const PALLAB={};for(const k in PALS)PALLAB[k]=PALS[k].map(v=>[v,...toLab(CAT[v].m)]);
+function nearest(pk,r,g,b){const[L,A,Bb]=rgbLab(r,g,b);let best=0,bd=1e9;for(const[v,l,a,bb]of PALLAB[pk]){const d=(L-l)**2+(A-a)**2+(Bb-bb)**2;if(d<bd){bd=d;best=v;}}return best;}
+const imgCache={};
+function getImg(src){return imgCache[src]||(imgCache[src]=new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error('That picture could not be read.'));im.src=src;}));}
+async function voxelPicture(b){
+  const im=await getImg(b.img);const w=b.w,h=Math.max(1,Math.round(w*im.naturalHeight/im.naturalWidth)),t=b.t;
+  const cv=document.createElement('canvas');cv.width=w;cv.height=h;const c=cv.getContext('2d');
+  c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';c.drawImage(im,0,0,w,h);
+  const d=c.getImageData(0,0,w,h).data,cache=new Map(),bg=[d[0],d[1],d[2]];
+  if(b.orient==='flat'){X=w;Y=t;Z=h;}else{X=w;Y=h;Z=t;}
+  N=X*Y*Z;vox=new Uint8Array(N);
+  for(let r=0;r<h;r++)for(let i=0;i<w;i++){const o=(r*w+i)*4;if(d[o+3]<128)continue;
+    if(b.bg&&Math.abs(d[o]-bg[0])+Math.abs(d[o+1]-bg[1])+Math.abs(d[o+2]-bg[2])<48)continue;
+    const key=(d[o]>>2)<<12|(d[o+1]>>2)<<6|(d[o+2]>>2);let v=cache.get(key);
+    if(v===undefined){v=nearest(b.pal,d[o],d[o+1],d[o+2]);cache.set(key,v);}
+    for(let q=0;q<t;q++){if(b.orient==='flat')vox[id(i,q,r)]=v;else vox[id(i,h-1-r,q)]=v;}}
+  computeExposed();
+}
+
+// ---------- 3D files (STL / OBJ from Draft Studio, in millimeters, z up) ----------
+function parseMesh(fname,buf){
+  const lower=fname.toLowerCase();
+  if(lower.endsWith('.obj'))return parseOBJ(new TextDecoder().decode(buf));
+  const dv=new DataView(buf);
+  if(buf.byteLength>=84){const n=dv.getUint32(80,true);
+    if(84+n*50===buf.byteLength){const a=new Float32Array(n*9);
+      for(let i=0;i<n;i++){const o=84+i*50+12;for(let q=0;q<9;q++)a[i*9+q]=dv.getFloat32(o+q*4,true);}return a;}}
+  const txt=new TextDecoder().decode(buf),out=[];
+  for(const m of txt.matchAll(/vertex\s+(\S+)\s+(\S+)\s+(\S+)/g))out.push(+m[1],+m[2],+m[3]);
+  if(!out.length||out.length%9)throw new Error('That STL file has no triangles I can read.');
+  return new Float32Array(out);
+}
+function parseOBJ(txt){
+  const v=[],out=[];
+  for(const line of txt.split(/\r?\n/)){const p=line.trim().split(/\s+/);
+    if(p[0]==='v')v.push([+p[1],+p[2],+p[3]]);
+    else if(p[0]==='f'){const ix=p.slice(1).map(t=>{const n=parseInt(t,10);return n<0?v.length+n:n-1;});
+      for(let i=1;i<ix.length-1;i++)for(const q of[ix[0],ix[i],ix[i+1]]){const w=v[q];if(!w)throw new Error('That OBJ file is damaged.');out.push(w[0],w[1],w[2]);}}}
+  if(!out.length)throw new Error('That OBJ file has no faces I can read.');
+  return new Float32Array(out);
+}
+function b64(f32){const u=new Uint8Array(f32.buffer);let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s);}
+function unb64(str){const s=atob(str),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return new Float32Array(u.buffer);}
+function voxelModel(b){
+  const t=b._tris||(b._tris=unb64(b.tris)),k=1/25.4/b.scale;
+  let mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9];
+  for(let i=0;i<t.length;i+=3)for(let a=0;a<3;a++){mn[a]=Math.min(mn[a],t[i+a]);mx[a]=Math.max(mx[a],t[i+a]);}
+  const span=a=>Math.max(1,Math.ceil((mx[a]-mn[a])*k-0.01)),nx=span(0),nz=span(1),ny=span(2);
+  if(nx>400||nz>400||ny>400||nx*ny*nz>6e6)throw new Error(`At this scale it would be ${nx} × ${nz} × ${ny} blocks, too big for the planner. Pick bigger blocks.`);
+  // work grid: 1 block of air around the sides and on top (not below) so the outside can be flood-filled
+  const WX=nx+2,WZ=nz+2,WY=ny+1,wid=(i,j,q)=>(j*WZ+q)*WX+i,g=new Uint8Array(WX*WY*WZ);
+  const cell=(x,y,z)=>{const i=Math.min(nx-1,Math.max(0,Math.floor((x-mn[0])*k))),q=Math.min(nz-1,Math.max(0,Math.floor((y-mn[1])*k))),j=Math.min(ny-1,Math.max(0,Math.floor((z-mn[2])*k)));g[wid(i+1,j,q+1)]=1;};
+  for(let o=0;o<t.length;o+=9){
+    const ax=t[o],ay=t[o+1],az=t[o+2],ux=t[o+3]-ax,uy=t[o+4]-ay,uz=t[o+5]-az,vx=t[o+6]-ax,vy=t[o+7]-ay,vz=t[o+8]-az;
+    const L=Math.max(Math.hypot(ux,uy,uz),Math.hypot(vx,vy,vz),Math.hypot(ux-vx,uy-vy,uz-vz))*k,n=Math.max(1,Math.ceil(L*2));
+    for(let a=0;a<=n;a++)for(let c=0;c<=n-a;c++){const s1=a/n,s2=c/n;cell(ax+ux*s1+vx*s2,ay+uy*s1+vy*s2,az+uz*s1+vz*s2);}
+  }
+  // flood the outside air; whatever it can't reach is inside the model
+  const outside=new Uint8Array(g.length),qu=new Int32Array(g.length);let h=0,tl=0;
+  const push=n=>{if(!g[n]&&!outside[n]){outside[n]=1;qu[tl++]=n;}};
+  for(let j=0;j<WY;j++)for(let q=0;q<WZ;q++)for(let i=0;i<WX;i++)if(i===0||q===0||i===WX-1||q===WZ-1||j===WY-1)push(wid(i,j,q));
+  while(h<tl){const n=qu[h++],i=n%WX,r=(n-i)/WX,q=r%WZ,j=(r-q)/WZ;
+    if(i>0)push(n-1);if(i<WX-1)push(n+1);if(q>0)push(n-WX);if(q<WZ-1)push(n+WX);if(j>0)push(n-WX*WZ);if(j<WY-1)push(n+WX*WZ);}
+  X=nx;Z=nz;Y=ny;N=X*Y*Z;vox=new Uint8Array(N);const v=CATIDX[b.block]||CATIDX['Oak Planks'];
+  for(let j=0;j<Y;j++)for(let q=0;q<Z;q++)for(let i=0;i<X;i++){const n=wid(i+1,j,q+1);if(g[n]||!outside[n])vox[id(i,j,q)]=v;}
+  computeExposed();
+}
+const fmtIn=inch=>{const tot=Math.round(inch);const f=Math.floor(tot/12),i=tot%12;return f?(i?`${f} ft ${i} in`:`${f} ft`):`${i} in`;};
+const scaleLabel=s=>s>30?'1 meter':s===12?'1 foot':s===1?'1 inch':s+' inches';
+
+// ---------- built-in examples ----------
+function hash2(x,y,s){let n=Math.imul(x|0,374761393)^Math.imul(y|0,668265263)^Math.imul(s|0,1442695041);n=Math.imul(n^(n>>>13),1274126177);return((n^(n>>>16))>>>0)/4294967296;}
+function vnoise(x,y,s){const xi=Math.floor(x),yi=Math.floor(y),fx=x-xi,fy=y-yi,u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy);
+  const a=hash2(xi,yi,s),b=hash2(xi+1,yi,s),c=hash2(xi,yi+1,s),d=hash2(xi+1,yi+1,s);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v;}
+const fbm=(x,y,s)=>vnoise(x,y,s)*.55+vnoise(x*2.1,y*2.1,s+7)*.3+vnoise(x*4.3,y*4.3,s+13)*.15;
+const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
+// Impossible triangle: three straight quartz bars along X, Y and Z. Seen from far away and high up
+// in the +X/+Z corner, the end of the third bar lands exactly over the start of the first and the
+// three close into a triangle that cannot exist. Built from nothing but straight lines.
+function genPenrose(){
+  const L=40,s=5;X=Y=Z=L+s;N=X*Y*Z;vox=new Uint8Array(N);const q=CATIDX['Quartz Block'];
+  const box=(x0,y0,z0,x1,y1,z1)=>{for(let j=y0;j<y1;j++)for(let k=z0;k<z1;k++)for(let i=x0;i<x1;i++)vox[id(i,j,k)]=q;};
+  box(s,0,0,L+s,s,s);        // bar 1 runs along X (its first s blocks are left off: bar 3 covers that spot)
+  box(L,0,0,L+s,L+s,s);      // bar 2 rises along Y
+  box(L,L,0,L+s,L+s,L+s);    // bar 3 runs toward you along Z and appears to meet bar 1
+  computeExposed();
+}
+// Sliced nautilus: a tube grown along a logarithmic spiral that widens 3 times every turn, with the
+// tube exactly as fat as it needs to be for each turn to touch the one inside it (that is what a real
+// nautilus does). Cut in half down the middle like a museum specimen so the pearly chambers show.
+function genNautilus(){
+  const b=Math.log(3)/(2*Math.PI),k=0.5,r0=6.4,T=2.75*Math.PI;
+  const WT=CATIDX['White Terracotta'],OT=CATIDX['Orange Terracotta'],QZ=CATIDX['Quartz Block'],ST=CATIDX['Smooth Stone'];
+  const C=[];for(let t=0;t<=T;t+=0.01){const r=r0*Math.exp(b*t);C.push({t,x:r*Math.cos(t),y:-r*Math.sin(t),rho:k*r,dx:-Math.sin(t)+b*Math.cos(t),dy:-(Math.cos(t)+b*Math.sin(t))});}
+  for(const c of C){const l=Math.hypot(c.dx,c.dy);c.dx/=l;c.dy/=l;}
+  let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const c of C){x0=Math.min(x0,c.x-c.rho);x1=Math.max(x1,c.x+c.rho);y0=Math.min(y0,c.y-c.rho);y1=Math.max(y1,c.y+c.rho);}
+  const PL=4;X=Math.ceil(x1-x0)+2;Y=Math.ceil(y1-y0)+PL+1;Z=Math.ceil(C[C.length-1].rho)+1;N=X*Y*Z;vox=new Uint8Array(N);
+  const ox=1-x0,oy=PL-y0;for(const c of C){c.x+=ox;c.y+=oy;}
+  const sept=[];for(let t=T-0.8;t>0.5;t-=0.5)sept.push(C[Math.round(t/0.01)]);          // chamber walls
+  for(let j=0;j<Y;j++)for(let kk=0;kk<Z;kk++)for(let i=0;i<X;i++){
+    const x=i+.5,y=j+.5,z=kk+.5;let inS=false,inIn=false,best=null,bd=1e9;
+    for(const c of C){const d=Math.hypot(x-c.x,y-c.y,z);if(d<c.rho){inS=true;if(d<c.rho-1.2)inIn=true;if(c.rho-d<bd){bd=c.rho-d;best=c;}}}
+    let v=0;
+    if(inS&&!inIn)v=bd<0.9?((Math.floor(best.t*4/Math.PI)%2&&best.t>T-2*Math.PI)?OT:WT):QZ;   // stripes outside, nacre inside
+    else if(inIn&&sept.some(c=>{const px=x-c.x,py=y-c.y;return Math.abs(px*c.dx+py*c.dy)<0.6&&Math.hypot(px,py,z)<c.rho;}))v=QZ;
+    vox[id(i,j,kk)]=v;}
+  // a low stone plinth under the lowest point of the shell
+  let lo=Y,li=0;for(let i=0;i<X;i++)for(let j=0;j<Y;j++)if(vox[id(i,j,0)]){if(j<lo){lo=j;li=i;}break;}
+  for(let j=0;j<lo;j++)for(let kk=0;kk<Math.min(Z,10);kk++)for(let i=li-8+j;i<=li+8-j;i++)if(i>=0&&i<X)vox[id(i,j,kk)]=ST;
+  computeExposed();
+}
+// Cherry bonsai: an S-curved trunk that tapers as it rises, three branches, flat-bottomed blossom
+// pads, a glazed pot with moss. Each pad is one squashed ellipsoid; the trunk is a chain of spheres.
+function genBonsai(){
+  X=50;Y=46;Z=28;N=X*Y*Z;vox=new Uint8Array(N);
+  const POT=CATIDX['Cyan Terracotta'],RIM=CATIDX['Light Gray Terracotta'],MOSS=CATIDX['Moss Block'],LOG=CATIDX['Dark Oak Log'],
+        LV=CATIDX['Cherry Leaves'],LV2=CATIDX['Pink Wool'];
+  const set=(i,j,k,v)=>{if(i>=0&&j>=0&&k>=0&&i<X&&j<Y&&k<Z)vox[id(i,j,k)]=v;};
+  const tube=(pts,r0,r1)=>{const n=pts.length-1;for(let q=0;q<n;q++)for(let t=0;t<=1;t+=0.05){
+      const a=pts[q],b=pts[q+1],x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t,z=a[2]+(b[2]-a[2])*t,r=r0+(r1-r0)*((q+t)/n);
+      for(let j=Math.floor(y-r);j<=y+r;j++)for(let k=Math.floor(z-r);k<=z+r;k++)for(let i=Math.floor(x-r);i<=x+r;i++)
+        if(Math.hypot(i+.5-x,j+.5-y,k+.5-z)<=r)set(i,j,k,LOG);}};
+  const pad=(cx,cy,cz,rx,ry,rz)=>{for(let j=Math.floor(cy-ry);j<=cy+ry;j++)for(let k=Math.floor(cz-rz);k<=cz+rz;k++)for(let i=Math.floor(cx-rx);i<=cx+rx;i++){
+      const e=((i+.5-cx)/rx)**2+((j+.5-cy)/ry)**2+((k+.5-cz)/rz)**2;
+      if(e<=1&&j+.5>=cy-ry*0.35&&vox[id(i,j,k)]!==LOG)set(i,j,k,hash2(i,j*3+k,9)<0.12?LV2:LV);}};          // flat bottom
+  // pot: tapered sides, a rim, two feet, moss on top
+  for(let j=0;j<8;j++)for(let k=4;k<24;k++)for(let i=9;i<41;i++){const inset=j<1?2:j>6?-1:Math.max(0,2-j);
+    if(i<9+inset||i>=41-inset||k<4+inset||k>=24-inset)continue;
+    if(j<1&&!(i<15||i>=35))continue;                                                           // feet
+    set(i,j,k,j>=7?RIM:j===6?MOSS:POT);}
+  for(let k=6;k<22;k++)for(let i=11;i<39;i++)set(i,7,k,(i<12||i>=38||k<7||k>=21)?RIM:MOSS);
+  // trunk and branches
+  tube([[22,7,14],[19,13,14],[23,19,15],[29,24,14],[27,30,13]],3.2,1.5);
+  tube([[23,19,15],[15,23,15],[9,25,14]],1.6,0.8);
+  tube([[29,24,14],[37,27,13],[41,28,13]],1.4,0.7);
+  tube([[27,30,13],[26,35,14]],1.3,0.9);
+  pad(9,27,14,8,3.2,7);pad(40,30,13,7.5,3,6.5);pad(26,38,14,10,4.5,8);pad(19,33,8,5,2.5,4);
+  computeExposed();
+}
+const BUILTIN={
+  penrose:{name:'Impossible Triangle',tag:'PENROSE',gen:genPenrose,use:'Sculpture',front:[1,1,1],fov:8,side:[1,0.15,0],rear:[-1,0.6,-1],
+    desc:'Three straight bars of quartz, 45 blocks on a side, about 3,000 blocks. Seen from far away and high up in their +X/+Z corner, the end of the last bar sits right on top of the first and they close into a triangle that can\'t exist. The Front view shows the illusion; turn it and it falls apart.',
+    note:l=>l<=5?'Bar 1 runs along the ground (X) and bar 2 starts up the far corner.':l<=40?'Bar 2 climbs straight up.':'Bar 3 runs toward the viewer along Z. Build the ground bar first, then climb.'},
+  nautilus:{name:'Sliced Nautilus',tag:'NAUTILUS',gen:genNautilus,use:'Sculpture',front:[0.05,0.15,-1],side:[1,0.15,-0.2],rear:[0,0.2,1],
+    desc:'A nautilus shell sliced down its middle like a museum specimen: a logarithmic spiral that widens 3 times every turn, each turn just touching the one inside it, as a real nautilus grows. Pearly quartz chambers inside, tiger stripes on the outer turn, a stone plinth. The cut face is row 1.',
+    note:l=>l<=5?'Stone plinth and the bottom of the outer whorl.':l<=20?'Outer whorl: striped wall, quartz lining, chamber walls.':l<=45?'The tight inner turns and the smallest chambers.':'The top of the outer whorl.'},
+  bonsai:{name:'Cherry Bonsai',tag:'BONSAI',gen:genBonsai,use:'Sculpture',front:[0.35,0.35,-1],side:[1,0.3,0],rear:[0,0.3,1],
+    desc:'A cherry blossom bonsai in a glazed cyan pot: an S-curved dark oak trunk that thins as it rises, three branches, and flat-bottomed blossom pads of cherry leaves with a few darker pink flecks. 50 wide × 46 tall × 28 deep.',
+    note:l=>l<=8?'The pot: feet, tapered sides, rim, and moss on top.':l<=24?'The trunk bends one way, then the other, as it rises.':l<=32?'Branches reach out to the side pads.':'The crown pad on top.'}
+};
+
+// ---------- state ----------
+const $=q=>document.getElementById(q);
+// When the page is served by tools/server.js (Railway), builds and progress are also kept on the
+// server so they follow you between devices. Anywhere else this stays off and the browser keeps them.
+let REMOTE=false;
+async function pullRemote(){
+  if(!/^https?:$/.test(location.protocol))return;
+  try{const r=await fetch('/api/kv',{cache:'no-store'});if(!r.ok)return;const d=await r.json();
+    if(!d||d.app!=='mc-tools')return;REMOTE=true;
+    for(const k in d.data){try{localStorage.setItem(k,JSON.stringify(d.data[k]));}catch(e){}}
+  }catch(e){}
+}
+function pushRemote(k,v){if(!REMOTE)return;
+  fetch('/api/kv/'+encodeURIComponent(k),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(v)})
+    .then(r=>{if(!r.ok)$('libinfo').textContent='The server would not save that change. It is still saved in this browser.';})
+    .catch(()=>{$('libinfo').textContent='Could not reach the server. Changes are saved in this browser for now.';});}
+const store={get(k,d){try{const v=localStorage.getItem(k);return v===null?d:JSON.parse(v);}catch(e){return d;}},
+  set(k,v){pushRemote(k,v);try{localStorage.setItem(k,JSON.stringify(v));return true;}catch(e){return REMOTE;}}};
+const LIBKEY='mc-builds-v1';
+let lib=store.get(LIBKEY,[]);
+let cur=null, codeOf={}, L=1, done=[], rowsDone=new Set();
+const buildKey=()=>cur.id+':'+X+'x'+Z+'x'+Y;
+$('hollow').checked=store.get('tacoma4-hollow',true);
+const keep=n=>!$('hollow').checked||exposed[n]||(vox[n]&&CAT[vox[n]].keep);
+const nameOf=v=>CAT[v].name;
+function counts(j){const c={};const j0=j===undefined?0:j,j1=j===undefined?Y-1:j;
+  for(let jj=j0;jj<=j1;jj++)for(let k=0;k<Z;k++)for(let i=0;i<X;i++){const n=id(i,jj,k),v=vox[n];if(v&&keep(n))c[v]=(c[v]||0)+1;}
+  return c;}
+const stacks=n=>{const s=Math.floor(n/64),r=n%64;return s?(s+' + '+r):String(r);};
+function lum(hex){const n=parseInt(hex.slice(1),16);return(0.299*(n>>16)+0.587*(n>>8&255)+0.114*(n&255))/255;}
+const ink=c=>lum(c)<.5?'#fff':'#111';
+function assignCodes(){
+  if(cur.kind==='tacoma'){codeOf=TACODE;return;}
+  const c=counts();codeOf={};const seq='ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  Object.keys(c).sort((a,b)=>c[b]-c[a]).forEach((v,n)=>codeOf[v]=n<26?seq[n]:seq[Math.floor(n/26)-1]+seq[n%26]);
+}
+
+const NOTES=[[3.4,'Tires and rims: tread grooves, 8 black spokes, silver lip ring and chrome center cap.'],
+  [4.1,'Axles, differentials, driveshaft and the feet of the bull bar.'],
+  [5,'Frame rails, bull bar tubes, front and rear bumpers, tube running boards, fender flares.'],
+  [6.3,'Body floor, fog lights, lower intake, bed floor and seat cushions.'],
+  [8,'Doors, mesh grille, LED light bar in the bull bar, tail lights.'],
+  [9.7,'Headlights with yellow trim and projectors, orange side markers, door handles, TACOMA badge, TRD Sport decal.'],
+  [10.7,'Hood, hood scoop, belt line, hard bed cover, dashboard and steering wheel.'],
+  [14.6,'Windshield and windows. Pillars between the front and rear doors. Headrests show through the glass.'],
+  [99,'Curved roof.']];
+function noteFor(l){
+  if(cur.kind==='tacoma'){const y=(l-.5)/SY;return NOTES.find(n=>y<n[0])[1];}
+  if(cur.kind==='gen')return BUILTIN[cur.id].note(l);
+  if(cur.kind==='model')return `${fmtIn((l-1)*cur.scale)} to ${fmtIn(l*cur.scale)} above the ground.`;
+  if(cur.orient==='flat')return `Lying flat. Layer ${l} of ${Y} thick.`;
+  return `Picture row ${Y-l+1} from the top, built from the ground up.`+(Z>1?` Every row is ${Z} blocks deep.`:'');
+}
+
+// ---------- starting block ----------
+const DIR={E:[1,0],W:[-1,0],S:[0,1],N:[0,-1]};
+let anchor=null;
+function perp(c){return(c==='E'||c==='W')?['S','N']:['E','W'];}
+const DLABEL={E:'East (+X)',W:'West (−X)',S:'South (+Z)',N:'North (−Z)'};
+function fillRowSel(sel){const o=perp($('acol').value);$('arow').innerHTML=o.map(d=>`<option value="${d}">${DLABEL[d]}</option>`).join('');if(sel&&o.includes(sel))$('arow').value=sel;}
+function loadAnchor(){
+  const a=store.get('anchor-'+cur.id,null);anchor=a;
+  $('ax').value=a?a.x:'';$('ay').value=a?a.y:'';$('az').value=a?a.z:'';
+  $('acol').value=a?a.c:'E';fillRowSel(a?a.r:null);
+  $('anchornote').textContent=cur.kind==='gen'
+    ?'Everything is measured from col 1, row 1, layer 1: the corner marked by the red post in the 3D view. Stand on that spot in the game, turn on Show Coordinates, and type the numbers here.'
+    :cur.kind==='model'
+    ?'Everything is measured from col 1, row 1, layer 1: the lowest corner of the drawing\'s footprint (the red post in the 3D view). Stand on that spot in the game, turn on Show Coordinates, and type the numbers here.'
+    :cur.kind==='tacoma'
+    ?'Everything is measured from col 1, row 1, layer 1: the front, passenger-side corner of the truck, on the ground (the red post in the 3D view). Stand on that spot in the game, turn on Show Coordinates, and type the numbers here.'
+    :'Everything is measured from col 1, row 1, layer 1: the bottom-left corner of the picture (the red post in the 3D view). Stand on that spot in the game, turn on Show Coordinates, and type the numbers here.';
+  showAnchorInfo();
+}
+function readAnchor(){
+  const x=parseInt($('ax').value,10),y=parseInt($('ay').value,10),z=parseInt($('az').value,10);
+  anchor=(isNaN(x)||isNaN(y)||isNaN(z))?null:{x,y,z,c:$('acol').value,r:$('arow').value};
+  store.set('anchor-'+cur.id,anchor);showAnchorInfo();renderRuns();
+}
+function world(i,j,k){if(!anchor)return null;const c=DIR[anchor.c],r=DIR[anchor.r];
+  return{x:anchor.x+i*c[0]+k*r[0],y:anchor.y+j,z:anchor.z+i*c[1]+k*r[1]};}
+function showAnchorInfo(){
+  if(!anchor){$('anchorinfo').textContent='Fill in X, Y and Z to see in-game coordinates on every row.';return;}
+  const e=world(X-1,0,Z-1);
+  $('anchorinfo').textContent=`Starting block at ${anchor.x} ${anchor.y} ${anchor.z}. The far corner lands at ${e.x} ${anchor.y} ${e.z}; the top layer is at Y ${anchor.y+Y-1}. TV build mode now shows a /fill command for every run.`;
+}
+const IDFIX={'Lapis Lazuli Block':'lapis_block','Snow Block':'snow','Terracotta':'hardened_clay','Nether Bricks':'nether_brick','Bricks':'brick_block'};
+const bid=v=>IDFIX[CAT[v].name]||CAT[v].name.toLowerCase().replace(/ /g,'_');
+function fillCmd(j,k,r){const a=world(r.s,j,k);if(!a||CAT[r.v].hand)return'';const b=world(r.e,j,k);
+  return r.s===r.e?`/setblock ${a.x} ${a.y} ${a.z} ${bid(r.v)}`:`/fill ${a.x} ${a.y} ${a.z} ${b.x} ${b.y} ${b.z} ${bid(r.v)}`;}
+function runXYZ(j,k,s,e){const a=world(s,j,k);if(!a)return'';const b=world(e,j,k);
+  return s===e?`${a.x} ${a.y} ${a.z}`:`${a.x} ${a.y} ${a.z} → ${b.x} ${b.y} ${b.z}`;}
+['ax','ay','az'].forEach(q=>$(q).addEventListener('input',readAnchor));
+$('acol').onchange=()=>{fillRowSel($('arow').value);readAnchor();};
+$('arow').onchange=readAnchor;
+$('aclear').onclick=()=>{$('ax').value=$('ay').value=$('az').value='';readAnchor();};
+
+// ---------- 3D view ----------
+let renderer,scene,camera,controls,meshes={},ghostMesh,frame,mat4,col,dyn=[];
+function init3d(){
+  if(!window.THREE){$('loading').textContent='The 3D viewer could not load (three.js is blocked). The layer plan below still works.';return;}
+  try{renderer=new THREE.WebGLRenderer({canvas:$('cv3'),antialias:true,alpha:true});}
+  catch(e){$('loading').textContent='This browser has WebGL turned off, so the 3D view is unavailable. The layer plan below still works.';return;}
+  $('loading').hidden=true;
+  renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
+  scene=new THREE.Scene();camera=new THREE.PerspectiveCamera(30,1,1,30000);
+  scene.add(new THREE.HemisphereLight(0xffffff,0x555a60,1.0));
+  const sun=new THREE.DirectionalLight(0xffffff,0.75);sun.position.set(-1,2.2,1.3);scene.add(sun);
+  const ground=new THREE.Mesh(new THREE.PlaneGeometry(700,700),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.08}));
+  ground.rotation.x=-Math.PI/2;ground.position.y=-0.05;scene.add(ground);
+  controls=new THREE.OrbitControls(camera,$('cv3'));controls.enableDamping=false;controls.addEventListener('change',render);
+  new ResizeObserver(resize).observe($('stage'));
+  mat4=new THREE.Matrix4();col=new THREE.Color();
+}
+function buildMeshes(){
+  if(!renderer)return;
+  for(const o of dyn){scene.remove(o);o.geometry.dispose();o.material.dispose();}
+  dyn=[];meshes={};
+  const box=new THREE.BoxGeometry(1,1,1);const totals={};let ex=0;
+  const bx=(w,h,d,tx,ty,tz)=>{const g=new THREE.BoxGeometry(w,h,d).toNonIndexed();g.translate(tx,ty,tz);return g;};
+  const merge=gs=>{const pos=[],nor=[];for(const g of gs){pos.push(...g.attributes.position.array);nor.push(...g.attributes.normal.array);}
+    const m=new THREE.BufferGeometry();m.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));m.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));return m;};
+  const SH={dust:bx(.9,.08,.9,0,-.46,0),rep:bx(1,.16,1,0,-.42,0),slab:bx(1,.5,1,0,-.25,0),button:bx(.4,.4,.4,0,0,0),thin:bx(.22,1,.22,0,0,0),
+    stairf:merge([bx(1,.5,1,0,-.25,0),bx(.5,.5,1,-.25,.25,0)]),stairb:merge([bx(1,.5,1,0,-.25,0),bx(.5,.5,1,.25,.25,0)]),
+    stairp:merge([bx(1,.5,1,0,-.25,0),bx(1,.5,.5,0,.25,-.25)]),staird:merge([bx(1,.5,1,0,-.25,0),bx(1,.5,.5,0,.25,.25)])};
+  for(let n=0;n<N;n++)if(vox[n]){totals[vox[n]]=(totals[vox[n]]||0)+1;if(exposed[n])ex++;}
+  for(const v in totals){const bl=CAT[v];
+    const m=new THREE.MeshLambertMaterial({color:0xffffff,transparent:!!bl.glass,opacity:bl.glass||1,depthWrite:!bl.glass,
+      emissive:bl.glow?new THREE.Color(bl.c).multiplyScalar(.55):0x000000});
+    const mesh=new THREE.InstancedMesh(SH[bl.shape]||box,m,totals[v]);mesh.count=0;mesh.frustumCulled=false;
+    mesh.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(totals[v]*3),3);
+    if(bl.glass)mesh.renderOrder=2;meshes[v]=mesh;scene.add(mesh);dyn.push(mesh);}
+  ghostMesh=new THREE.InstancedMesh(box,new THREE.MeshBasicMaterial({color:0x2a2e34,transparent:true,opacity:.07,depthWrite:false}),Math.max(1,ex));
+  ghostMesh.count=0;ghostMesh.frustumCulled=false;ghostMesh.renderOrder=3;scene.add(ghostMesh);dyn.push(ghostMesh);
+  const fg=new THREE.BufferGeometry().setFromPoints([[-1,-1],[X+1,-1],[X+1,Z+1],[-1,Z+1]].map(([a,b])=>new THREE.Vector3(a-X/2,0,b-Z/2)));
+  frame=new THREE.LineLoop(fg,new THREE.LineBasicMaterial({color:0xf1b419}));scene.add(frame);dyn.push(frame);
+  const ph=Math.max(3,Math.round(Math.max(X,Y,Z)*0.12));
+  const post=new THREE.Mesh(new THREE.BoxGeometry(1.02,ph,1.02),new THREE.MeshBasicMaterial({color:0xd8322c}));
+  post.position.set(0.5-X/2,ph/2,0.5-Z/2);scene.add(post);dyn.push(post);
+  controls.target.set(0,Y*0.45,0);setView('front');resize();
+}
+function setView(v){if(!camera)return;const fov=(cur&&cur.kind==='gen'&&BUILTIN[cur.id].fov)||30;camera.fov=fov;camera.updateProjectionMatrix();
+  const d=Math.max(X,Y*1.4,Z)*(cur&&cur.kind==='model'?2.1:1.6)*(30/fov),dir=new THREE.Vector3();
+  const pic=cur&&cur.kind==='picture';
+  const gf=cur&&cur.kind==='gen'&&BUILTIN[cur.id].front;
+  if(v==='front')gf?dir.set(...gf):pic?dir.set(0.15,0.2,1):dir.set(-0.72,0.42,0.6);
+  if(gf&&v==='side')dir.set(...(BUILTIN[cur.id].side||[1,.15,0]));else if(gf&&v==='rear')dir.set(...(BUILTIN[cur.id].rear||[0,.3,1]));else if(v==='rear')pic?dir.set(-0.15,0.2,-1):dir.set(0.75,0.45,-0.55);
+  else if(v==='side')pic?dir.set(1,0.2,0.1):dir.set(0,0.12,1);
+  if(v==='top')dir.set(0.001,1,0.12);
+  if(pic&&cur.orient==='flat'&&v==='front')dir.set(0.001,1,0.5);
+  dir.normalize();camera.position.copy(controls.target).addScaledVector(dir,d);camera.lookAt(controls.target);controls.update();render();}
+function resize(){if(!renderer)return;const r=$('stage').getBoundingClientRect();if(!r.width)return;renderer.setSize(r.width,r.height,false);camera.aspect=r.width/r.height;camera.updateProjectionMatrix();render();}
+function render(){if(renderer)renderer.render(scene,camera);}
+function hash(n){n=(n^61)^(n>>>16);n=n+(n<<3);n=n^(n>>>4);n=Math.imul(n,0x27d4eb2d);return((n^(n>>>15))>>>0)/4294967296;}
+function update3d(){
+  if(!renderer||!ghostMesh)return;
+  const fill={};for(const v in meshes)fill[v]=0;let g=0;const ghost=$('ghost').checked;
+  for(let j=0;j<Y;j++)for(let k=0;k<Z;k++)for(let i=0;i<X;i++){const n=id(i,j,k),v=vox[n];if(!v)continue;
+    if(j<L){if(!keep(n))continue;if(!exposed[n]&&j!==L-1)continue;
+      const m=meshes[v];mat4.makeTranslation(i-X/2+.5,j+.5,k-Z/2+.5);m.setMatrixAt(fill[v],mat4);
+      col.set(CAT[v].c);const s=0.9+hash(n)*0.2;col.r*=s;col.g*=s;col.b*=s;m.setColorAt(fill[v],col);fill[v]++;}
+    else if(ghost&&exposed[n]){mat4.makeTranslation(i-X/2+.5,j+.5,k-Z/2+.5);ghostMesh.setMatrixAt(g++,mat4);}}
+  for(const v in meshes){const m=meshes[v];m.count=fill[v];m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;}
+  ghostMesh.count=g;ghostMesh.instanceMatrix.needsUpdate=true;
+  frame.position.y=L+0.02;render();
+}
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>setView(b.dataset.view));
+
+// ---------- layer grid ----------
+const gc=$('grid'),g2=gc.getContext('2d');const LAB=28;let CS=0,fitCS=6;
+function css(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim();}
+function computeFit(){const bw=$('gridbox').clientWidth;fitCS=Math.max(3,Math.min(24,Math.floor((bw-LAB-24-4)/X)));if(!CS)CS=fitCS;}
+const DIM=24;let meas=[];
+function spans(occ){const f=occ.indexOf(1),l=occ.lastIndexOf(1);if(f<0)return[];const out=[];let st=f;
+  for(let i=f+1;i<=l+1;i++)if(i>l||occ[i]!==occ[st]){out.push({s:st,e:i-1,on:occ[st]===1});st=i;}return out;}
+function layerSpans(){const j=L-1,sel=+$('dimsel').value||0;
+  const has=(i,k)=>{const n=id(i,j,k),v=vox[n];return v&&keep(n)&&(!sel||v===sel);};
+  const col=[],row=[];for(let i=0;i<X;i++){col[i]=0;for(let k=0;k<Z;k++)if(has(i,k)){col[i]=1;break;}}
+  for(let k=0;k<Z;k++){row[k]=0;for(let i=0;i<X;i++)if(has(i,k)){row[k]=1;break;}}
+  return{c:spans(col),r:spans(row)};}
+function drawGrid(){
+  if(!vox)return;computeFit();
+  const OX=LAB+DIM,OY=LAB+DIM;
+  const dpr=window.devicePixelRatio||1,Wd=OX+X*CS+2,Hd=OY+Z*CS+22;
+  gc.width=Wd*dpr;gc.height=Hd*dpr;gc.style.width=Wd+'px';gc.style.height=Hd+'px';g2.setTransform(dpr,0,0,dpr,0,0);
+  const fg=css('--fg'),muted=css('--muted'),line=css('--line'),cell=css('--cell'),panel=css('--panel'),acc=css('--accent');
+  g2.fillStyle=cell;g2.fillRect(0,0,Wd,Hd);g2.fillStyle=panel;g2.fillRect(OX,OY,X*CS,Z*CS);
+  const j=L-1,below=$('below').checked;
+  for(let k=0;k<Z;k++)for(let i=0;i<X;i++){const px=OX+i*CS,py=OY+k*CS,n=id(i,j,k),v=vox[n];
+    if(v&&keep(n)){const c=CAT[v].c;g2.fillStyle=c;g2.fillRect(px,py,CS,CS);
+      if(CS>=15){g2.fillStyle=lum(c)<.5?'rgba(255,255,255,.8)':'rgba(0,0,0,.72)';g2.font='600 '+Math.min(11,CS-6)+'px "IBM Plex Mono", monospace';g2.textAlign='center';g2.textBaseline='middle';g2.fillText(codeOf[v],px+CS/2,py+CS/2+.5);}}
+    else if(below&&j>0){const nb=id(i,j-1,k),vb=vox[nb];if(vb&&keep(nb)){g2.fillStyle=CAT[vb].c;g2.globalAlpha=.2;g2.fillRect(px+CS*.2,py+CS*.2,CS*.6,CS*.6);g2.globalAlpha=1;}}}
+  for(let i=0;i<=X;i++){const heavy=i%10===0;if(!heavy&&CS<7)continue;g2.strokeStyle=heavy?muted:line;g2.globalAlpha=heavy?.55:1;g2.beginPath();g2.moveTo(OX+i*CS+.5,OY);g2.lineTo(OX+i*CS+.5,OY+Z*CS);g2.stroke();}
+  for(let k=0;k<=Z;k++){const heavy=k%10===0;if(!heavy&&CS<7)continue;g2.strokeStyle=heavy?muted:line;g2.globalAlpha=heavy?.55:1;g2.beginPath();g2.moveTo(OX,OY+k*CS+.5);g2.lineTo(OX+X*CS,OY+k*CS+.5);g2.stroke();}
+  g2.globalAlpha=1;
+  g2.strokeStyle='#d8322c';g2.lineWidth=j===0?3:1.5;g2.strokeRect(OX+1.5,OY+1.5,CS-3,CS-3);g2.lineWidth=1;     // starting block
+  g2.fillStyle=muted;g2.font='600 10px "IBM Plex Mono", monospace';g2.textBaseline='middle';
+  g2.textAlign='left';for(let i=0;i<X;i+=10)g2.fillText(i+1,OX+i*CS+2,LAB/2);
+  g2.textAlign='right';for(let k=0;k<Z;k+=10)g2.fillText(k+1,LAB-4,OY+k*CS+CS/2);
+  // blueprint dimension chains: block runs (amber) and the gaps between them (grey), counted in blocks
+  const sp=layerSpans();
+  const chain=(list,horiz)=>{const base=LAB+DIM/2;g2.font='600 10px "IBM Plex Mono", monospace';g2.textAlign='center';g2.textBaseline='middle';
+    for(const d of list){const a=(horiz?OX:OY)+d.s*CS,b=(horiz?OX:OY)+(d.e+1)*CS,n=d.e-d.s+1,col=d.on?acc:muted;
+      g2.strokeStyle=col;g2.fillStyle=col;g2.lineWidth=d.on?2:1;g2.setLineDash(d.on?[]:[3,3]);g2.beginPath();
+      if(horiz){g2.moveTo(a+1,base);g2.lineTo(b-1,base);}else{g2.moveTo(base,a+1);g2.lineTo(base,b-1);}g2.stroke();g2.setLineDash([]);g2.lineWidth=1;
+      g2.beginPath();if(horiz){g2.moveTo(a+.5,base-5);g2.lineTo(a+.5,base+5);g2.moveTo(b-.5,base-5);g2.lineTo(b-.5,base+5);}else{g2.moveTo(base-5,a+.5);g2.lineTo(base+5,a+.5);g2.moveTo(base-5,b-.5);g2.lineTo(base+5,b-.5);}g2.stroke();
+      const txt=String(n),tw=g2.measureText(txt).width+6;
+      if(b-a>=tw){g2.fillStyle=cell;if(horiz){g2.fillRect((a+b)/2-tw/2,base-7,tw,14);}else{g2.fillRect(base-7,(a+b)/2-tw/2,14,tw);}
+        g2.fillStyle=col;if(horiz)g2.fillText(txt,(a+b)/2,base+.5);else{g2.save();g2.translate(base+.5,(a+b)/2);g2.rotate(-Math.PI/2);g2.fillText(txt,0,0);g2.restore();}}}};
+  chain(sp.c,true);chain(sp.r,false);
+  const fmt=l=>l.map(d=>d.on?`<b>${d.e-d.s+1}</b>`:`gap ${d.e-d.s+1}`).join(' · ');
+  const tot=l=>l.length?l[l.length-1].e-l[0].s+1:0;
+  $('diminfo').innerHTML=sp.c.length?`Front to back: ${fmt(sp.c)} (${tot(sp.c)} overall) &nbsp; Side to side: ${fmt(sp.r)} (${tot(sp.r)} overall)`:'Nothing on this layer.';
+  // measuring tape
+  if(meas.length){g2.strokeStyle='#2563eb';g2.fillStyle='#2563eb';g2.lineWidth=2;
+    for(const m of meas)g2.strokeRect(OX+m.i*CS+1,OY+m.k*CS+1,CS-2,CS-2);
+    if(meas.length===2){g2.beginPath();g2.moveTo(OX+(meas[0].i+.5)*CS,OY+(meas[0].k+.5)*CS);g2.lineTo(OX+(meas[1].i+.5)*CS,OY+(meas[1].k+.5)*CS);g2.stroke();}
+    g2.lineWidth=1;}
+  g2.fillStyle=fg;g2.font='600 11px "IBM Plex Sans", sans-serif';g2.textBaseline='middle';
+  const pic=cur.kind==='picture';
+  g2.textAlign='left';g2.fillText(pic?'◀ col 1':'◀ FRONT',OX,OY+Z*CS+12);
+  g2.textAlign='right';g2.fillText(pic?'col '+X+' ▶':'REAR ▶',OX+X*CS,OY+Z*CS+12);
+  if(!pic&&X*CS>420){g2.textAlign='center';g2.fillStyle=muted;g2.fillText('row 1 = passenger side · row '+Z+' = driver side',OX+X*CS/2,OY+Z*CS+12);}
+}
+function cellAt(e){const r=gc.getBoundingClientRect();const i=Math.floor((e.clientX-r.left-LAB-DIM)/CS),k=Math.floor((e.clientY-r.top-LAB-DIM)/CS);
+  return(i<0||i>=X||k<0||k>=Z)?null:{i,k};}
+function showCell(e){const c=cellAt(e);if(!c)return;const {i,k}=c;const n=id(i,L-1,k),v=vox[n];const w=world(i,L-1,k);
+  $('cellinfo').textContent=`Layer ${L} · col ${i+1} · row ${k+1}`+(w?` · game ${w.x} ${w.y} ${w.z}`:'')+' · '+(v?(keep(n)?nameOf(v):nameOf(v)+' (hidden, skipped)'):'air');}
+function showMeas(){
+  $('measclear').hidden=!meas.length;
+  if(!meas.length){$('measinfo').textContent='';return;}
+  if(meas.length===1){$('measinfo').textContent=`From col ${meas[0].i+1}, row ${meas[0].k+1}. Tap a second square.`;return;}
+  const [a,b]=meas,di=Math.abs(b.i-a.i),dk=Math.abs(b.k-a.k);
+  const part=(d,word)=>d?`${d+1} ${word} counting both squares, ${d-1} between`:'';
+  $('measinfo').innerHTML=`Col ${a.i+1} row ${a.k+1} → col ${b.i+1} row ${b.k+1}: `+
+    [part(di,'blocks front to back'),part(dk,'blocks side to side')].filter(Boolean).join(' · ')+(di&&dk?` · straight line ${Math.hypot(di,dk).toFixed(1)}`:'')+(!di&&!dk?'same square':'');}
+gc.addEventListener('pointermove',showCell);
+gc.addEventListener('click',e=>{const c=cellAt(e);if(!c)return;showCell(e);meas=meas.length===1?[meas[0],c]:[c];showMeas();drawGrid();});
+$('measclear').onclick=()=>{meas=[];showMeas();drawGrid();};
+$('dimsel').onchange=drawGrid;
+function fillDimSel(){const sel=$('dimsel'),keepV=sel.value,c=counts(L-1);
+  sel.innerHTML='<option value="">all blocks</option>'+Object.keys(c).sort((a,b)=>c[b]-c[a]).map(v=>`<option value="${v}">${CAT[v].name}</option>`).join('');
+  if(c[keepV])sel.value=keepV;}
+$('zin').onclick=()=>{CS=Math.min(28,Math.max(CS+1,Math.round(CS*1.5)));drawGrid();};
+$('zout').onclick=()=>{CS=Math.max(3,Math.round(CS/1.5));drawGrid();};
+$('zfit').onclick=()=>{CS=fitCS;drawGrid();};
+
+// ---------- rows ----------
+function rowRuns(j,k){const runs=[];let c=null;
+  for(let i=0;i<X;i++){const n=id(i,j,k),v=vox[n];const b=(v&&keep(n))?v:0;
+    if(b&&c&&c.v===b&&c.e===i-1)c.e=i;else if(b){c={v:b,s:i,e:i};runs.push(c);}else c=null;}
+  return runs;}
+const gapTxt=(a,b)=>{const g=b.s-a.e-1;return g>0?`<span class="gap">gap ${g}</span>`:'';};
+function renderRuns(){if(!vox)return;const ol=$('runs');ol.innerHTML='';const j=L-1;let any=false;
+  for(let k=0;k<Z;k++){const runs=rowRuns(j,k);if(!runs.length)continue;any=true;
+    const li=document.createElement('li');
+    li.innerHTML=`<span class="rn">Row ${k+1}</span><span class="rs">`+runs.map((r,q)=>{const bl=CAT[r.v],len=r.e-r.s+1,xyz=runXYZ(j,k,r.s,r.e);
+      return (q?gapTxt(runs[q-1],r):'')+`<span class="r1" title="${bl.name}${xyz?' · '+fillCmd(j,k,r):''}"><i style="background:${bl.c}"></i>${r.s===r.e?'col '+(r.s+1):'cols '+(r.s+1)+'–'+(r.e+1)} ${codeOf[r.v]}×${len}</span>`;}).join('')+'</span>';
+    ol.appendChild(li);}
+  if(!any)ol.innerHTML='<li>Nothing to place on this layer.</li>';}
+
+// ---------- panels ----------
+function renderLegend(){const c=counts(L-1),ul=$('legend');ul.innerHTML='';
+  for(const v of Object.keys(c).sort((a,b)=>c[b]-c[a])){const bl=CAT[v],li=document.createElement('li');
+    li.innerHTML=`<span class="sw" style="background:${bl.c};color:${ink(bl.c)}">${codeOf[v]}</span><span>${bl.name}</span><span class="n">${c[v]}</span>`;ul.appendChild(li);}}
+function renderMats(){const c=counts(),tb=$('mats');tb.innerHTML='';
+  for(const v of Object.keys(c).sort((a,b)=>c[b]-c[a])){const bl=CAT[v],tr=document.createElement('tr');
+    tr.innerHTML=`<td><span class="row" style="flex-wrap:nowrap"><span class="sw" style="background:${bl.c};color:${ink(bl.c)}">${codeOf[v]}</span>${bl.name}</span></td><td>${cur.kind==='tacoma'?(bl.use||''):cur.kind==='gen'?BUILTIN[cur.id].use:cur.kind==='model'?'Model':'Picture'}</td><td class="num">${c[v].toLocaleString()}</td><td class="num">${stacks(c[v])}</td>`;tb.appendChild(tr);}
+  const total=Object.values(c).reduce((a,b)=>a+b,0);
+  $('chips').innerHTML=`<span class="chip"><b>${X}</b> long</span><span class="chip"><b>${Z}</b> ${cur.kind==='picture'&&cur.orient!=='flat'?'deep':'wide'}</span><span class="chip"><b>${Y}</b> layers</span><span class="chip"><b>${total.toLocaleString()}</b> blocks</span>`;}
+function renderLayers(){const box=$('layers');box.innerHTML='';box.hidden=Y>120;
+  if(Y<=120)for(let i=1;i<=Y;i++){const b=document.createElement('button');b.textContent=i;if(i===L)b.className='cur';if(done.includes(i))b.classList.add('ok');
+    b.setAttribute('aria-label','Layer '+i+(done.includes(i)?', finished':''));b.onclick=()=>setL(i);box.appendChild(b);}
+  $('isdone').checked=done.includes(L);$('progtxt').textContent=done.length+' / '+Y;$('progbar').style.width=(done.length/Y*100)+'%';}
+let raf=0;
+function setL(n){L=Math.max(1,Math.min(Y,n));$('slider').value=L;$('lnum').innerHTML=`${L} <small>/ ${Y}</small>`;
+  $('note').innerHTML=`<span class="y">Layer ${L} of ${Y}</span>${noteFor(L)}`;$('gridtitle').textContent='Layer '+L;
+  $('flnum').innerHTML=`${L}<small>of ${Y}</small>`;
+  // the grid redraws at once so stepping layers is instant; the heavier parts catch up a moment after you stop
+  cancelAnimationFrame(raf);raf=requestAnimationFrame(drawGrid);
+  clearTimeout(heavyT);heavyT=setTimeout(()=>{fillDimSel();drawGrid();renderLegend();renderRuns();renderLayers();update3d();},230);}
+let heavyT=0;
+$('prev').onclick=()=>setL(L-1);$('next').onclick=()=>setL(L+1);
+// floating layer buttons: tap to step, hold to keep stepping
+for(const [bid,d] of [['flup',1],['fldn',-1]]){const b=$(bid);let t=null,t2=null;
+  const stop=()=>{clearTimeout(t);clearInterval(t2);t=t2=null;};
+  b.addEventListener('pointerdown',e=>{e.preventDefault();setL(L+d);stop();t=setTimeout(()=>{t2=setInterval(()=>setL(L+d),110);},380);});
+  for(const ev of ['pointerup','pointerleave','pointercancel'])b.addEventListener(ev,stop);
+  b.addEventListener('contextmenu',e=>e.preventDefault());}
+$('slider').oninput=e=>setL(+e.target.value);
+$('ghost').onchange=update3d;$('below').onchange=drawGrid;
+$('hollow').onchange=()=>{store.set('tacoma4-hollow',$('hollow').checked);assignCodes();renderMats();setL(L);};
+$('isdone').onchange=e=>{done=done.filter(i=>i!==L);if(e.target.checked)done.push(L);store.set('done-'+buildKey(),done);renderLayers();};
+document.addEventListener('keydown',e=>{
+  if(!$('tv').hidden){if(e.key==='ArrowRight'||e.key==='Enter'){e.preventDefault();tvStep(1,true);}else if(e.key==='ArrowLeft'){e.preventDefault();tvStep(-1,false);}else if(e.key==='Escape')tvClose();return;}
+  if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;if(e.key==='ArrowRight'||e.key==='ArrowUp'){e.preventDefault();setL(L+1);}if(e.key==='ArrowLeft'||e.key==='ArrowDown'){e.preventDefault();setL(L-1);}});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{drawGrid();if(!$('tv').hidden)tvDraw();});
+new MutationObserver(drawGrid).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+new ResizeObserver(()=>{const f=fitCS;computeFit();if(CS===f)CS=fitCS;drawGrid();}).observe($('gridbox'));
+
+// ---------- TV build mode ----------
+let tvRows=[],tvI=0;
+function tvList(){tvRows=[];for(let j=0;j<Y;j++)for(let k=0;k<Z;k++)if(rowRuns(j,k).length)tvRows.push([j,k]);}
+function tvOpen(){
+  tvList();if(!tvRows.length)return;
+  const start=tvRows.findIndex(([j,k])=>!rowsDone.has(j+':'+k));
+  tvI=Math.max(0,start);$('tv').hidden=false;$('fl').hidden=true;document.body.style.overflow='hidden';
+  try{const p=document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen();if(p&&p.catch)p.catch(()=>{});}catch(e){}
+  tvDraw();$('tvnext').focus();
+}
+function tvClose(){$('tv').hidden=true;$('fl').hidden=false;document.body.style.overflow='';
+  try{if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});}catch(e){}
+  const [j]=tvRows[tvI]||[L-1];setL(j+1);}
+function tvStep(d,markDone){
+  const [j,k]=tvRows[tvI];
+  if(markDone){rowsDone.add(j+':'+k);store.set('rows-'+buildKey(),[...rowsDone]);
+    const allDone=tvRows.filter(r=>r[0]===j).every(([jj,kk])=>rowsDone.has(jj+':'+kk));
+    if(allDone&&!done.includes(j+1)){done.push(j+1);store.set('done-'+buildKey(),done);}}
+  tvI=Math.max(0,Math.min(tvRows.length-1,tvI+d));tvDraw();}
+function tvDraw(){
+  const [j,k]=tvRows[tvI],runs=rowRuns(j,k);
+  const nDone=tvRows.filter(([a,b])=>rowsDone.has(a+':'+b)).length;
+  $('tvname').textContent=cur.name;
+  $('tvwhere').textContent=`Layer ${j+1} / ${Y} · Row ${k+1} / ${Z}`+(rowsDone.has(j+':'+k)?' ✓':'');
+  $('tvprog').textContent=`${nDone} of ${tvRows.length} rows done`;
+  // the row, cropped to where blocks are
+  const s0=Math.max(0,runs[0].s-1),e0=Math.min(X-1,runs[runs.length-1].e+1),span=e0-s0+1;
+  const avail=Math.min(window.innerWidth,1800)-60,cs=Math.max(10,Math.min(64,Math.floor(avail/span)));
+  const cv=$('tvrow'),c=cv.getContext('2d'),dpr=window.devicePixelRatio||1,Wd=span*cs,Hd=cs+24;
+  cv.width=Wd*dpr;cv.height=Hd*dpr;cv.style.width=Wd+'px';cv.style.height=Hd+'px';c.setTransform(dpr,0,0,dpr,0,0);
+  c.fillStyle=css('--panel');c.fillRect(0,0,Wd,Hd);
+  for(let i=s0;i<=e0;i++){const n=id(i,j,k),v=vox[n],px=(i-s0)*cs;
+    c.strokeStyle=css('--line');c.strokeRect(px+.5,20.5,cs-1,cs-1);
+    if(v&&keep(n)){c.fillStyle=CAT[v].c;c.fillRect(px+1,21,cs-2,cs-2);
+      if(cs>=18){c.fillStyle=lum(CAT[v].c)<.5?'rgba(255,255,255,.85)':'rgba(0,0,0,.75)';c.font='600 '+Math.min(18,cs*.45)+'px "IBM Plex Mono", monospace';c.textAlign='center';c.textBaseline='middle';c.fillText(codeOf[v],px+cs/2,21+cs/2);}}
+  }
+  c.fillStyle=css('--muted');c.font='600 12px "IBM Plex Mono", monospace';c.textAlign='left';c.textBaseline='top';
+  for(const r of runs)c.fillText(r.s+1,(r.s-s0)*cs+2,2);
+  $('tvruns').innerHTML=runs.map((r,q)=>{const bl=CAT[r.v],len=r.e-r.s+1,xyz=runXYZ(j,k,r.s,r.e);const g=q?r.s-runs[q-1].e-1:0;
+    return (g>0?`<li class="tvgap">↔ gap of <b>${g}</b> empty block${g>1?'s':''}</li>`:'')+`<li><i style="background:${bl.c}"></i><span class="ct">${r.s===r.e?'col '+(r.s+1):'cols '+(r.s+1)+'–'+(r.e+1)}</span><span><b>${len}</b> × ${bl.name}</span>${xyz?(CAT[r.v].hand?`<span class="xyz">${xyz} · place by hand</span>`:`<span class="xyz">${fillCmd(j,k,r)}</span><button class="copy tvbtn" data-t="${fillCmd(j,k,r)}">Copy</button>`):''}</li>`;}).join('');
+  // layer map
+  const mc=$('tvmap'),m=mc.getContext('2d'),ms=Math.max(2,Math.min(8,Math.floor(Math.min(520,window.innerWidth-40)/X))),MW=X*ms,MH=Z*ms;
+  mc.width=MW*dpr;mc.height=MH*dpr;mc.style.width=MW+'px';mc.style.height=MH+'px';m.setTransform(dpr,0,0,dpr,0,0);
+  m.fillStyle=css('--panel');m.fillRect(0,0,MW,MH);
+  for(let kk=0;kk<Z;kk++){const dn=rowsDone.has(j+':'+kk);for(let i=0;i<X;i++){const n=id(i,j,kk),v=vox[n];if(v&&keep(n)){m.globalAlpha=dn?.35:1;m.fillStyle=CAT[v].c;m.fillRect(i*ms,kk*ms,ms,ms);}}}
+  m.globalAlpha=1;m.strokeStyle='#f1b419';m.lineWidth=2;m.strokeRect(1,k*ms-1,MW-2,ms+2);
+  $('tvback').disabled=tvI===0;
+  $('tvnext').textContent=tvI===tvRows.length-1?'Done ✓':'Done, next row ▶';
+}
+document.addEventListener('click',e=>{const b=e.target.closest('.copy');if(!b)return;const t=b.dataset.t;
+  const ok=()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1200);};
+  try{navigator.clipboard.writeText(t).then(ok,()=>{b.textContent='Type it in';});}catch(err){b.textContent='Type it in';}});
+$('tvopen').onclick=tvOpen;$('tvexit').onclick=tvClose;
+$('tvnext').onclick=()=>tvStep(1,true);$('tvback').onclick=()=>tvStep(-1,false);$('tvskip').onclick=()=>tvStep(1,false);
+
+// ---------- library ----------
+function saveLib(){if(!store.set(LIBKEY,lib.map(b=>{const c=Object.assign({},b);delete c._tris;return c;}))){$('libinfo').textContent='This browser would not save it (storage full or blocked). It stays until you close the page; delete a build to make room.';return false;}$('libinfo').textContent=REMOTE?'Saved on your server, so it shows on every device.':'Saved in this browser.';return true;}
+function renderShelf(){
+  const sh=$('shelf');sh.innerHTML='';
+  const card=(bid,name,thumb,tag)=>{const b=document.createElement('button');b.className='bcard'+(cur&&cur.id===bid?' cur':'');
+    b.innerHTML=`<div class="th"${thumb?` style="background-image:url('${thumb}')"`:''}>${thumb?'':(tag||'TACOMA')}</div><span>${name}</span>`;
+    b.onclick=()=>openBuild(bid);sh.appendChild(b);};
+  card('tacoma','Lifted Tacoma',null);
+  for(const k in BUILTIN)card(k,BUILTIN[k].name,null,BUILTIN[k].tag);
+  for(const b of lib)card(b.id,b.name.replace(/[<>&"]/g,''),b.img||null,b.kind==='model'?'3D':'');
+  const add=document.createElement('label');add.className='bcard add';
+  add.innerHTML='<div class="th">+</div><span>From a picture or 3D file</span><input type="file" id="upload" accept="image/*,.stl,.obj">';
+  sh.appendChild(add);
+  add.querySelector('input').onchange=onUpload;
+}
+async function onUpload(e){
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  if(/\.(stl|obj)$/i.test(f.name))return onModel(f);
+  $('libinfo').textContent='Reading the picture…';
+  try{
+    const url=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=()=>rej(new Error('That file could not be read.'));fr.readAsDataURL(f);});
+    const im=await getImg(url);const sc=Math.min(1,256/Math.max(im.naturalWidth,im.naturalHeight));
+    const cw=Math.max(1,Math.round(im.naturalWidth*sc)),ch=Math.max(1,Math.round(im.naturalHeight*sc));
+    const cv=document.createElement('canvas');cv.width=cw;cv.height=ch;const c=cv.getContext('2d');c.imageSmoothingQuality='high';c.drawImage(im,0,0,cw,ch);
+    const b={id:'p'+Date.now().toString(36),name:(f.name.replace(/\.[^.]+$/,'')||'Picture').slice(0,40),img:cv.toDataURL('image/png'),w:Math.min(64,cw),t:1,orient:'up',pal:'cw',bg:false};
+    lib.push(b);saveLib();openBuild(b.id);
+  }catch(err){$('libinfo').textContent=err.message+' Try a PNG or JPG.';}
+}
+async function onModel(f){
+  $('libinfo').textContent='Reading the 3D file…';
+  try{
+    const tris=parseMesh(f.name,await f.arrayBuffer());
+    const b={id:'m'+Date.now().toString(36),kind:'model',name:(f.name.replace(/\.[^.]+$/,'')||'Model').slice(0,40),tris:b64(tris),scale:2,block:'Oak Planks'};
+    b._tris=tris;lib.push(b);
+    if(b.tris.length>3.5e6){$('libinfo').textContent='That file is too big to save in this browser. It stays until you close the page.';}
+    else saveLib();
+    openBuild(b.id);
+  }catch(err){$('libinfo').textContent=err.message+' Export STL or OBJ from Draft Studio and try again.';}
+}
+function setDesc(){
+  if(cur.kind==='gen'){$('bname').textContent=cur.name;$('bdesc').textContent=BUILTIN[cur.id].desc;return;}
+  if(cur.kind==='tacoma'){$('bname').textContent='Lifted Tacoma';$('bdesc').textContent='Your black double-cab Tacoma: lift, chrome bull bar with LED light bar, hard bed cover, flared fenders, black off-road wheels. Defaults to 1 block = 1 inch; turn on detail blocks for stairs, slabs, buttons and lights that really glow.';}
+  else if(cur.kind==='model'){$('bname').textContent=cur.name;$('bdesc').textContent=`Your 3D drawing at 1 block = ${scaleLabel(cur.scale)}: ${X} × ${Z} blocks and ${Y} tall, about ${fmtIn(X*cur.scale)} × ${fmtIn(Z*cur.scale)} × ${fmtIn(Y*cur.scale)} in real life.`;}
+  else{$('bname').textContent=cur.name;$('bdesc').textContent=`Your picture as ${cur.orient==='flat'?'a floor':'a wall'} of full blocks, ${X} wide × ${cur.orient==='flat'?Z:Y} tall${(cur.orient==='flat'?Y:Z)>1?', '+(cur.orient==='flat'?Y:Z)+' thick':''}.`;}
+}
+function afterLoad(){
+  meas=[];showMeas();
+  assignCodes();done=store.get('done-'+buildKey(),[]);rowsDone=new Set(store.get('rows-'+buildKey(),[]));
+  $('slider').max=Y;CS=0;buildMeshes();renderMats();setDesc();renderShelf();loadAnchor();setL(Y);
+}
+function openTacoma(lx,wz,hy){
+  $('sizeinfo').textContent='Building…';
+  setTimeout(()=>{voxelTacoma(lx,wz,hy);afterLoad();
+    $('sizeinfo').textContent=`${X} long × ${Z} wide × ${Y} tall, about ${(518/X).toFixed(1)} cm (${(204/X).toFixed(1)} in) per block. `+
+      ($('detail').checked?'Detail blocks on: stairs, slabs, buttons and lamps are placed by hand (TV mode says which way they face).':'Full blocks only, no stairs or slabs.');
+    store.set('tacoma-size3',[X,Z,Y]);},20);
+}
+function openModel(b){
+  $('modelinfo').textContent='Building…';
+  setTimeout(()=>{try{voxelModel(b);}catch(err){$('modelinfo').textContent=err.message;return;}
+    afterLoad();$('modelinfo').textContent=`${X} × ${Z} × ${Y} blocks. Draft Studio exports in real size, so the scale sets how big it comes out.`;},20);
+}
+async function openPicture(b){
+  $('picinfo').textContent='Building…';
+  try{await voxelPicture(b);}catch(err){$('picinfo').textContent=err.message;return;}
+  afterLoad();
+  $('picinfo').textContent=`${X} × ${b.orient==='flat'?Z:Y} blocks, ${Object.keys(codeOf).length} block types. Changes rebuild when you let go.`;
+}
+function openBuild(bid){
+  if(BUILTIN[bid]){cur={id:bid,kind:'gen',name:BUILTIN[bid].name};store.set('mc-current',bid);
+    $('sizecard').hidden=$('piccard').hidden=$('modelcard').hidden=true;
+    setTimeout(()=>{BUILTIN[bid].gen();afterLoad();},20);return;}
+  const b=bid==='tacoma'?{id:'tacoma',kind:'tacoma',name:'Lifted Tacoma'}:lib.find(x=>x.id===bid);
+  if(!b)return openBuild('tacoma');
+  cur=b.kind==='tacoma'?b:Object.assign({kind:'picture'},b);store.set('mc-current',bid);
+  $('sizecard').hidden=cur.kind!=='tacoma';$('piccard').hidden=cur.kind!=='picture';$('modelcard').hidden=cur.kind!=='model';
+  resetDel();
+  if(cur.kind==='model'){$('mname').value=cur.name;$('mscale').value=String(cur.scale);$('mblock').value=cur.block;openModel(cur);return;}
+  if(cur.kind==='tacoma'){const s=store.get('tacoma-size3',[204,72,83]);$('sL').value=s[0];$('sW').value=s[1];$('sH').value=s[2];syncLabels();openTacoma(s[0],s[1],s[2]);}
+  else{$('pname').value=cur.name;$('pw').value=cur.w;$('pt').value=cur.t;$('por').value=cur.orient;$('ppal').value=cur.pal;$('pbg').checked=!!cur.bg;
+    getImg(cur.img).then(im=>{$('pw').max=Math.min(256,Math.max(64,im.naturalWidth));picLabels(im);}).catch(()=>{});
+    openPicture(cur);}
+}
+function picLabels(im){$('vPW').textContent=$('pw').value;$('vPT').textContent=$('pt').value;
+  if(im)$('vPH').textContent=Math.max(1,Math.round($('pw').value*im.naturalHeight/im.naturalWidth));}
+function updatePic(field,val){const b=lib.find(x=>x.id===cur.id);if(!b)return;b[field]=val;cur[field]=val;saveLib();}
+$('mblock').innerHTML=PALS.all.map(v=>CAT[v].name).concat(['Black Concrete','Polished Blackstone','Iron Block','Light Gray Stained Glass']).filter((n,i,a)=>a.indexOf(n)===i).sort().map(n=>`<option>${n}</option>`).join('');
+$('mscale').onchange=()=>{updatePic('scale',+$('mscale').value);openModel(cur);};
+$('mblock').onchange=()=>{updatePic('block',$('mblock').value);openModel(cur);};
+$('mname').addEventListener('change',()=>{const v=$('mname').value.trim()||'Model';updatePic('name',v);setDesc();renderShelf();});
+$('pw').addEventListener('input',()=>getImg(cur.img).then(picLabels));
+$('pt').addEventListener('input',()=>picLabels());
+$('pw').addEventListener('change',()=>{updatePic('w',+$('pw').value);openPicture(cur);});
+$('pt').addEventListener('change',()=>{updatePic('t',+$('pt').value);openPicture(cur);});
+$('por').onchange=()=>{updatePic('orient',$('por').value);openPicture(cur);};
+$('ppal').onchange=()=>{updatePic('pal',$('ppal').value);openPicture(cur);};
+$('pbg').onchange=()=>{updatePic('bg',$('pbg').checked);openPicture(cur);};
+$('pname').addEventListener('change',()=>{const v=$('pname').value.trim()||'Picture';updatePic('name',v);setDesc();renderShelf();});
+function delBox(){return cur&&cur.kind==='model'?$('mdelrow'):$('delrow');}
+function resetDel(){$('delrow').innerHTML=$('mdelrow').innerHTML='';delBox().innerHTML='<button id="del" class="danger">Delete this build</button>';$('del').onclick=askDel;}
+function askDel(){delBox().innerHTML='<span>Delete it for good?</span><button id="dely" class="danger">Yes, delete</button><button id="deln">Keep it</button>';
+  $('deln').onclick=resetDel;
+  $('dely').onclick=()=>{lib=lib.filter(x=>x.id!==cur.id);saveLib();openBuild('tacoma');};}
+
+// ---------- Tacoma size sliders ----------
+const BASE={L:37,W:13,H:15};
+function syncLabels(){$('vL').textContent=$('sL').value;$('vW').textContent=$('sW').value;$('vH').textContent=$('sH').value;}
+for(const [sid,dim] of [['sL','L'],['sW','W'],['sH','H']]){
+  const el=$(sid);
+  el.addEventListener('input',()=>{if($('lock').checked){const f=el.value/BASE[dim];
+      $('sL').value=Math.round(37*f);$('sW').value=Math.round(13*f);$('sH').value=Math.round(15*f);}
+    syncLabels();});
+  el.addEventListener('change',()=>openTacoma(+$('sL').value,+$('sW').value,+$('sH').value));
+}
+const setSize=(l,w,h)=>{$('lock').checked=true;$('sL').value=l;$('sW').value=w;$('sH').value=h;syncLabels();openTacoma(l,w,h);};
+$('reset').onclick=()=>setSize(204,72,83);
+$('inch2').onclick=()=>setSize(102,36,41);
+$('detail').checked=store.get('tacoma-detail',true);
+$('detail').onchange=()=>{store.set('tacoma-detail',$('detail').checked);if(cur&&cur.kind==='tacoma')openTacoma(+$('sL').value,+$('sW').value,+$('sH').value);};
+
+(async function boot(){
+  await pullRemote();
+  lib=store.get(LIBKEY,[]);$('hollow').checked=store.get('tacoma4-hollow',true);
+  if(REMOTE)$('libinfo').textContent='Saved on your server, so it shows on every device.';
+  init3d();
+  openBuild(store.get('mc-current','tacoma'));
+})();
+document.fonts&&document.fonts.ready.then(drawGrid);
+
+// Board copy (Task-Board-Apps/static/mc): ?tv=1 opens straight into TV build mode, for the floating
+// window over the PS5. The original lives in the vrlike repo (tools/mc-builder).
+// ?mini=1: the small floating window. The remote's arrows do what the buttons do (Right / OK = done, next
+// row; Left = back), so the buttons, commands and the layer map are left off and the row fills the window.
+if(/[?&]mini=1/.test(location.search)){const st=document.createElement('style');st.textContent=`
+body.mini .tv{padding:6px 8px;gap:5px;overflow:hidden}
+body.mini .tvbtns,body.mini #tvexit,body.mini .xyz,body.mini .copy,body.mini #tvmap,body.mini .tvprog{display:none!important}
+body.mini .tvtop{gap:2px 10px}
+body.mini .tvtop .where{font-size:max(13px,4.2vw)}
+body.mini .tvtop .name{display:none}
+body.mini .tvstrip{padding:4px}
+body.mini .tvruns{gap:3px}
+body.mini .tvruns li{font-size:max(12px,3.6vw);padding:3px 7px;gap:3px 8px}
+body.mini .tvruns li.tvgap{font-size:max(11px,3vw);padding:1px 7px}
+body.mini .tvbottom{margin:0}`;document.head.appendChild(st);document.body.classList.add('mini');}
+if(/[?&]tv=1/.test(location.search)){window.addEventListener('load',()=>setTimeout(()=>{try{tvOpen();}catch(e){}},400));}
+</script>
+</body>
+</html>

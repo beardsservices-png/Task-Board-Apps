@@ -53,5 +53,41 @@ check('a disconnected TV is out on its next request', tv.get('/api/board').statu
 imp = {'items': [{'title': 'Old thing', 'source': 'may-board', 'source_id': 'x1', 'review': 1}]}
 a, b = c.post('/api/import', json=imp).get_json(), c.post('/api/import', json=imp).get_json()
 check('an import sent twice adds once', a['added'] == 1 and b['skipped'] == 1, (a, b))
+# ---- weather triggers
+q = S.parse_quick('winterize crawlspace door before the freeze #home', d)
+check('"before the freeze" sets the freeze trigger', q.get('trigger') == 'freeze' and q['title'] == 'Winterize crawlspace door', q)
+q = S.parse_quick('clean gutters next dry day', d)
+check('"next dry day" sets the dry trigger', q.get('trigger') == 'dry', q)
+wx = {'days': [{'date': '2026-12-03', 'day': 'Thu', 'high': 50, 'low': 36, 'rain': 10, 'sky': ''},
+               {'date': '2026-12-04', 'day': 'Fri', 'high': 41, 'low': 28, 'rain': 70, 'sky': ''},
+               {'date': '2026-12-05', 'day': 'Sat', 'high': 52, 'low': 33, 'rain': 5, 'sky': ''}]}
+h = S.trigger_hits(wx)
+check('freeze, rain and a dry Saturday are seen', 'Fri' in h.get('freeze', '') and 'rain' in h and 'Sat' in h.get('dry', ''), h)
+
+# ---- the assistant, with Claude stubbed (no API money spent)
+import types, assistant as A  # noqa: E402
+os.environ['ANTHROPIC_API_KEY'] = 'test'
+class B:  # a content block
+    def __init__(self, **k): self.__dict__.update(k)
+calls = []
+script = [
+    types.SimpleNamespace(stop_reason='tool_use', content=[B(type='thinking', thinking=''), B(type='tool_use', id='t1', name='add_items',
+        input={'items': [{'title': 'Furnace filter 20x25', 'kind': 'buy', 'store': "Lowe's", 'before_leave': True}]})]),
+    types.SimpleNamespace(stop_reason='end_turn', content=[B(type='text', text='Added the furnace filter to your Lowe\'s list.')]),
+]
+class FakeMsgs:
+    def create(self, **kw): calls.append(kw); return script[len(calls) - 1]
+A._client = lambda: types.SimpleNamespace(beta=types.SimpleNamespace(messages=FakeMsgs()))
+r = c.post('/api/assistant', json={'message': 'add a furnace filter from lowes to grab before I leave'}).get_json()
+check('the assistant adds through its tool and answers', r.get('reply', '').startswith('Added') and r['changes'][0]['action'] == 'added', r)
+check('the item is really on the board', any(i['title'] == 'Furnace filter 20x25' and i['before_leave'] for i in c.get('/api/items').get_json()['items']))
+check('it sent the board as context and Sonnet 5.5 with the fallback on', calls[0]['model'] == 'claude-sonnet-5-5' and calls[0].get('fallbacks') == 'default'
+      and any(isinstance(m['content'], list) and m['content'] and isinstance(m['content'][0], dict) and 'Open items' in m['content'][0].get('text', '')
+              for m in calls[0]['messages']))
+check('the tool result went back after the assistant turn', calls[1]['messages'][-1]['content'][0]['type'] == 'tool_result')
+c.post('/api/assistant/undo', json={'changes': r['changes']})
+check('Undo takes it back off', not any(i['title'] == 'Furnace filter 20x25' for i in c.get('/api/items').get_json()['items']))
+check('the conversation is kept', len(c.get('/api/assistant/history').get_json()['turns']) == 2)
+
 print('\n' + ('ALL PASS' if not fails else f'{len(fails)} FAILED'))
 sys.exit(1 if fails else 0)

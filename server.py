@@ -25,6 +25,7 @@ import os
 import re
 import secrets
 import sqlite3
+import sys
 import threading
 import time as _time
 import urllib.request
@@ -33,6 +34,8 @@ from zoneinfo import ZoneInfo
 
 from flask import Flask, g, jsonify, request, send_from_directory
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
+
+import assistant
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(HERE, 'static')
@@ -47,6 +50,7 @@ KINDS = ('do', 'buy')
 AREAS = ('Home', 'Truck', 'Business', 'Bills', 'Personal', 'Family')
 PRIORITY = {1: 'Now', 2: 'Soon', 3: 'Someday'}
 REPEATS = ('', 'weekly', 'monthly', 'quarterly', 'yearly')
+TRIGGERS = ('', 'freeze', 'dry', 'rain')     # weather that brings an item up by itself
 PAIR_TTL = 10 * 60
 
 app = Flask(__name__, static_folder=None)
@@ -91,16 +95,22 @@ def init_db():
         source_id TEXT,
         created_at TEXT,
         updated_at TEXT)''')
+    cols = {r[1] for r in conn.execute('PRAGMA table_info(items)')}
+    if 'trigger' not in cols:
+        conn.execute("ALTER TABLE items ADD COLUMN trigger TEXT NOT NULL DEFAULT ''")
     conn.execute('CREATE INDEX IF NOT EXISTS idx_items_status ON items(status)')
     conn.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_items_source ON items(source, source_id) '
                  'WHERE source_id IS NOT NULL')
     conn.execute('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)')
+    conn.execute('CREATE TABLE IF NOT EXISTS pics (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, file TEXT NOT NULL, '
+                 'created_at TEXT)')
     conn.execute('''CREATE TABLE IF NOT EXISTS tv_devices (
         id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created_at TEXT, last_seen TEXT,
         revoked INTEGER NOT NULL DEFAULT 0)''')
     conn.execute('''CREATE TABLE IF NOT EXISTS tv_pairings (
         pair_id TEXT PRIMARY KEY, code TEXT NOT NULL, secret_hash TEXT NOT NULL, created_at REAL NOT NULL,
         device_id INTEGER)''')
+    assistant.ensure_tables(conn)
     conn.commit()
     conn.close()
 
@@ -173,8 +183,11 @@ def who():
 OPEN_API = ('/api/login', '/api/logout', '/api/me', '/api/pair/start', '/api/pair/poll')
 # What a paired TV may call. It can read the board and tick things off; it cannot delete,
 # change settings or connect another TV.
-TV_ALLOWED = (('GET', '/api/board'), ('GET', '/api/items'), ('POST', '/api/items'), ('POST', '/api/quick'))
+TV_ALLOWED = (('GET', '/api/board'), ('GET', '/api/items'), ('POST', '/api/items'), ('POST', '/api/quick'), ('GET', '/api/pics'),
+              ('POST', '/api/assistant'), ('POST', '/api/assistant/undo'), ('GET', '/api/assistant/history'),
+              ('GET', '/api/brief'))
 TV_DONE = re.compile(r'^/api/items/\d+/done$')
+TV_PIC = re.compile(r'^/api/pics/\d+/(file|show)$')
 
 
 @app.before_request
@@ -189,7 +202,8 @@ def gate():
         r.headers['X-Login-Required'] = '1'
         return r
     if p['role'] == 'tv' and not ((request.method, path) in TV_ALLOWED
-                                  or (request.method == 'POST' and TV_DONE.match(path))):
+                                  or (request.method == 'POST' and TV_DONE.match(path))
+                                  or TV_PIC.match(path)):
         return bad('The TV can only show the board and tick things off. Do that on the phone.', 403)
     g.who = p
     return None
@@ -293,6 +307,11 @@ def clean(data, partial=False):
         if r not in REPEATS:
             raise ValueError('repeat is weekly, monthly, quarterly or yearly')
         out['repeat'] = r
+    if 'trigger' in data:
+        t = str(data.get('trigger') or '').strip().lower()
+        if t not in TRIGGERS:
+            raise ValueError('trigger is freeze, dry or rain')
+        out['trigger'] = t
     if 'est_mins' in data:
         try:
             out['est_mins'] = max(0, int(data.get('est_mins'))) if data.get('est_mins') not in (None, '') else None
@@ -347,6 +366,12 @@ def parse_quick(text, today=None):
         w = m.group(1).lower()
         item['repeat'] = ('weekly' if 'week' in w else 'monthly' if 'month' in w
                           else 'quarterly' if 'quarter' in w else 'yearly')
+    if take(r'\b(before (the |a )?(first )?(freeze|frost)|when it freezes|freeze)\b'):
+        item['trigger'] = 'freeze'
+    elif take(r'\b(next |on a |when it.s )?(dry (day|weekend|spell)|when it.s dry)\b'):
+        item['trigger'] = 'dry'
+    elif take(r'\b(before (the |it )?rains?|before rain)\b'):
+        item['trigger'] = 'rain'
     if take(r'\btoday\b'):
         item['due_date'] = today.isoformat()
     elif take(r'\btomorrow\b'):
@@ -579,7 +604,7 @@ def weather():
            '&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m'
            '&hourly=temperature_2m,precipitation_probability,weather_code'
            '&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code,sunset'
-           '&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=America%%2FChicago&forecast_days=2') % HOME
+           '&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=America%%2FChicago&forecast_days=7') % HOME
     try:
         with urllib.request.urlopen(url, timeout=5) as r:
             raw = json.loads(r.read().decode())
@@ -591,6 +616,10 @@ def weather():
             'sky': WMO.get(cur['weather_code'], ''), 'wind': round(cur['wind_speed_10m']),
             'high': round(d['temperature_2m_max'][0]), 'low': round(d['temperature_2m_min'][0]),
             'rain': d['precipitation_probability_max'][0], 'sunset': (d.get('sunset') or [''])[0][11:16],
+            'days': [{'date': d['time'][k], 'day': datetime.fromisoformat(d['time'][k]).strftime('%a'),
+                      'high': round(d['temperature_2m_max'][k]), 'low': round(d['temperature_2m_min'][k]),
+                      'rain': d['precipitation_probability_max'][k], 'sky': WMO.get(d['weather_code'][k], '')}
+                     for k in range(len(d['time']))],
             'tomorrow': {'high': round(d['temperature_2m_max'][1]), 'low': round(d['temperature_2m_min'][1]),
                          'rain': d['precipitation_probability_max'][1], 'sky': WMO.get(d['weather_code'][1], '')},
             'hours': [{'t': h['time'][i][11:16], 'temp': round(h['temperature_2m'][i]),
@@ -602,6 +631,26 @@ def weather():
     with _wx_lock:
         _wx['data'], _wx['at'] = data, _time.time()
     return data
+
+
+def trigger_hits(w):
+    """Which weather triggers are on right now, with the reason in words."""
+    hits = {}
+    days = (w or {}).get('days') or []
+    for d in days[:3]:
+        if d['low'] is not None and d['low'] <= 32:
+            hits['freeze'] = f"Freeze {('tonight' if d is days[0] else d['day'])} ({d['low']}°)"
+            break
+    for d in days[1:3]:
+        if d['rain'] is not None and d['rain'] >= 60:
+            hits['rain'] = f"Rain {('tomorrow' if d is days[1] else d['day'])} ({d['rain']}%)"
+            break
+    dry = [d for d in days[:5] if (d['rain'] or 0) < 25 and (d['high'] or 0) >= 40]
+    if dry:
+        weekend = [d for d in dry if d['day'] in ('Sat', 'Sun')]
+        d = (weekend or dry)[0]
+        hits['dry'] = f"Dry {('today' if d is days[0] else d['day'])}, {d['high']}°"
+    return hits
 
 
 @app.route('/api/board')
@@ -626,7 +675,13 @@ def board():
     finally:
         conn.close()
     events, cal_err = calendar_events(cal_url, cal_ignore) if cal_url else (None, None)
-    return jsonify({'now': stamp(), 'today': now_local().date().isoformat(), 'weather': weather(),
+    w = weather()
+    hits = trigger_hits(w)
+    for i in items:
+        if i.get('trigger') and i['trigger'] in hits:
+            i['trigger_hit'] = hits[i['trigger']]
+    return jsonify({'now': stamp(), 'today': now_local().date().isoformat(), 'weather': w,
+                    'assistant': assistant.enabled(),
                     'calendar': events, 'calendar_error': cal_err, 'calendar_linked': bool(cal_url),
                     'items': items, 'done_today': done_today, 'done_week': done_week, 'layout': layout, 'theme': theme, 'review_waiting': review,
                     'tv': g.who.get('name') if g.who['role'] == 'tv' else None})
@@ -868,6 +923,135 @@ def tv_revoke(did):
         conn.close()
 
 
+# --------------------------------------------------------------------------- the assistant
+@app.route('/api/assistant', methods=['POST'])
+def assistant_ask():
+    data = request.get_json(silent=True) or {}
+    msg = str(data.get('message') or '').strip()[:2000]
+    if not msg:
+        return bad('Say something first')
+    conn = get_db()
+    try:
+        out = assistant.ask(sys.modules[__name__], conn, msg, source='TV' if g.who['role'] == 'tv' else 'phone')
+        return jsonify(out)
+    except RuntimeError as e:
+        return bad(str(e), 503)
+    finally:
+        conn.close()
+
+
+@app.route('/api/assistant/undo', methods=['POST'])
+def assistant_undo():
+    conn = get_db()
+    try:
+        assistant.undo(sys.modules[__name__], conn, (request.get_json(silent=True) or {}).get('changes') or [])
+        return jsonify({'ok': True})
+    finally:
+        conn.close()
+
+
+@app.route('/api/assistant/history')
+def assistant_history():
+    conn = get_db()
+    try:
+        return jsonify({'enabled': assistant.enabled(), 'turns': rows(conn.execute(
+            "SELECT role, text, at FROM chat WHERE kind = 'chat' ORDER BY id DESC LIMIT 40"))[::-1]})
+    finally:
+        conn.close()
+
+
+@app.route('/api/brief')
+def morning_brief():
+    conn = get_db()
+    try:
+        return jsonify({'brief': assistant.brief(sys.modules[__name__], conn)})
+    except RuntimeError as e:
+        return bad(str(e), 503)
+    finally:
+        conn.close()
+
+
+# --------------------------------------------------------------------------- pictures for the floating window
+# Sent from the phone ("Send a picture to the TV"), shown in the TV's floating window over the PS5 (/pip).
+# Kept on the volume, behind the login (they are his). The phone shrinks them before sending.
+PICS = os.path.join(DATA_DIR, 'pics')
+PIC_TYPES = {'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp'}
+
+
+@app.route('/api/pics', methods=['GET'])
+def pics_list():
+    conn = get_db()
+    try:
+        return jsonify({'pics': rows(conn.execute('SELECT id, title, created_at FROM pics ORDER BY id DESC LIMIT 200')),
+                        'showing': setting(conn, 'pip_pic')})
+    finally:
+        conn.close()
+
+
+@app.route('/api/pics', methods=['POST'])
+def pics_add():
+    f = request.files.get('file')
+    if not f or f.mimetype not in PIC_TYPES:
+        return bad('Send a JPG, PNG or WebP picture')
+    data = f.read(12 * 1024 * 1024 + 1)
+    if len(data) > 12 * 1024 * 1024:
+        return bad('That picture is over 12 MB')
+    os.makedirs(PICS, exist_ok=True)
+    name = secrets.token_hex(8) + PIC_TYPES[f.mimetype]
+    with open(os.path.join(PICS, name), 'wb') as out:
+        out.write(data)
+    title = (request.form.get('title') or '').strip()[:80] or None
+    conn = get_db()
+    try:
+        cur = conn.execute('INSERT INTO pics (title, file, created_at) VALUES (?, ?, ?)', (title, name, stamp()))
+        set_setting(conn, 'pip_pic', str(cur.lastrowid))       # the window jumps to the newest
+        conn.commit()
+        return jsonify({'ok': True, 'id': cur.lastrowid})
+    finally:
+        conn.close()
+
+
+@app.route('/api/pics/<int:pid>/file')
+def pics_file(pid):
+    conn = get_db()
+    try:
+        row = conn.execute('SELECT file FROM pics WHERE id = ?', (pid,)).fetchone()
+    finally:
+        conn.close()
+    if not row:
+        return bad('No such picture', 404)
+    r = send_from_directory(PICS, row['file'])
+    r.headers['Cache-Control'] = 'private, max-age=86400'
+    return r
+
+
+@app.route('/api/pics/<int:pid>/show', methods=['POST'])
+def pics_show(pid):
+    conn = get_db()
+    try:
+        set_setting(conn, 'pip_pic', str(pid))
+        return jsonify({'ok': True})
+    finally:
+        conn.close()
+
+
+@app.route('/api/pics/<int:pid>', methods=['DELETE'])
+def pics_delete(pid):
+    conn = get_db()
+    try:
+        row = conn.execute('SELECT file FROM pics WHERE id = ?', (pid,)).fetchone()
+        if row:
+            conn.execute('DELETE FROM pics WHERE id = ?', (pid,))
+            conn.commit()
+            try:
+                os.remove(os.path.join(PICS, row['file']))
+            except OSError:
+                pass
+        return jsonify({'ok': True})
+    finally:
+        conn.close()
+
+
 # --------------------------------------------------------------------------- pages
 
 @app.route('/health')
@@ -883,6 +1067,16 @@ def page_phone():
 @app.route('/tv')
 def page_tv():
     return _page('tv.html')
+
+
+@app.route('/pip')
+def page_pip():
+    return _page('pip.html')
+
+
+@app.route('/mc/')
+def page_mc():
+    return _page('mc/index.html')
 
 
 def _page(name):
