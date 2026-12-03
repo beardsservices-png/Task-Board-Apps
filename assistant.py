@@ -44,7 +44,7 @@ The board: each item is a "do" or a "buy", priority 1 (now), 2 (soon) or 3 (some
 Business, Bills, Personal, Family), an optional store, quantity, due date, repeat (weekly, monthly, quarterly, \
 yearly: ticking it off moves it to the next date), "before I leave" (on his leaving list by the door), and a \
 weather trigger ("freeze": comes up when a freeze is forecast; "dry": when a dry day is coming; "rain": before \
-rain). Today's date, the weather, his calendar and the open items are given to you with each message; use \
+rain), and for truck work a mileage interval (miles_every: it comes due by the miles his phone's GPS has recorded driving, which the business app sends over; good for oil changes and tire rotations). Items can also tick themselves off: a receipt naming them, or a bank alert for a bill. Today's date, the weather, his calendar and the open items are given to you with each message; use \
 list_items for done items or details."""
 
 TOOLS = [
@@ -61,7 +61,8 @@ TOOLS = [
              'store': {'type': 'string'}, 'qty': {'type': 'string'}, 'due_date': {'type': 'string', 'description': 'YYYY-MM-DD'},
              'repeat': {'type': 'string', 'enum': ['', 'weekly', 'monthly', 'quarterly', 'yearly']},
              'before_leave': {'type': 'boolean'}, 'trigger': {'type': 'string', 'enum': ['', 'freeze', 'dry', 'rain']},
-             'est_mins': {'type': 'integer'}, 'notes': {'type': 'string'}},
+             'est_mins': {'type': 'integer'}, 'notes': {'type': 'string'},
+             'miles_every': {'type': 'integer', 'description': 'Truck maintenance: comes due every N miles driven'}},
          'required': ['title'], 'additionalProperties': False}}},
          'required': ['items'], 'additionalProperties': False}},
     {'name': 'update_item', 'description': 'Change fields of one item (only the ones given).',
@@ -71,7 +72,7 @@ TOOLS = [
          'qty': {'type': 'string'}, 'due_date': {'type': 'string', 'description': 'YYYY-MM-DD, or empty to clear'},
          'repeat': {'type': 'string', 'enum': ['', 'weekly', 'monthly', 'quarterly', 'yearly']},
          'before_leave': {'type': 'boolean'}, 'trigger': {'type': 'string', 'enum': ['', 'freeze', 'dry', 'rain']},
-         'est_mins': {'type': 'integer'}, 'notes': {'type': 'string'}},
+         'est_mins': {'type': 'integer'}, 'notes': {'type': 'string'}, 'miles_every': {'type': 'integer'}},
          'required': ['id'], 'additionalProperties': False}},
     {'name': 'complete_items', 'description': 'Tick items off (or put them back with done=false). A repeating item moves to its next date.',
      'input_schema': {'type': 'object', 'properties': {
@@ -113,6 +114,8 @@ def _item_line(i):
             bits.append(f'{label}{i[k]}')
     if i.get('before_leave'):
         bits.append('before-I-leave')
+    if i.get('miles_every'):
+        bits.append(f"every {i['miles_every']} mi")
     if i.get('review'):
         bits.append('(old May item, not yet reviewed)')
     if i.get('notes'):
@@ -136,6 +139,12 @@ def context_block(S, conn):
         if ev:
             lines.append('Calendar: ' + '; '.join(f"{e['date']} {e['time'] or 'all day'} {e['title']}" for e in ev[:15]))
     items = S.list_items(conn, 'open')
+    mt = S.miles_total(conn)
+    if mt:
+        lines.append(f'Miles driven (GPS, running total): {mt:,.0f}.')
+        for i in items:
+            if i.get('miles_every'):
+                i['notes'] = ((i.get('notes') or '') + f" [{mt - (i.get('miles_last') or 0):,.0f} of {i['miles_every']:,} mi so far]").strip()
     lines.append(f'Open items ({len(items)}):')
     lines += [_item_line(i) for i in items[:150]]
     done = S.rows(conn.execute("SELECT id, title, done_at FROM items WHERE status = 'done' ORDER BY done_at DESC LIMIT 8"))
@@ -291,7 +300,9 @@ def undo(S, conn, changes):
             b = c['before']
             conn.execute(f"UPDATE items SET {', '.join(k + ' = ?' for k in b)} WHERE id = ?", list(b.values()) + [c['id']])
         elif a == 'done':
-            if c.get('repeat'):
+            if c.get('miles'):
+                conn.execute('UPDATE items SET miles_last = ? WHERE id = ?', (c.get('was_miles'), c['id']))
+            elif c.get('repeat'):
                 conn.execute('UPDATE items SET due_date = ? WHERE id = ?', (c.get('was_due'), c['id']))
             else:
                 S.mark_done(conn, c['id'], False)

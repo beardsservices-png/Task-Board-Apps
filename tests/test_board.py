@@ -89,5 +89,32 @@ c.post('/api/assistant/undo', json={'changes': r['changes']})
 check('Undo takes it back off', not any(i['title'] == 'Furnace filter 20x25' for i in c.get('/api/items').get_json()['items']))
 check('the conversation is kept', len(c.get('/api/assistant/history').get_json()['turns']) == 2)
 
+# ---- from the BHS app: purchases and miles
+os.environ['BOARD_API_TOKEN'] = 'bhs-token'
+hb = S.app.test_client()
+H = {'Authorization': 'Bearer bhs-token'}
+c.post('/api/quick', json={'text': 'buy caulk @lowes'}); c.post('/api/quick', json={'text': 'buy furnace filter 20x25 @lowes'})
+c.post('/api/quick', json={'text': 'buy dog food @walmart'}); c.post('/api/quick', json={'text': 'pay entergy electric bill monthly'})
+check('the hook refuses without the BHS token', hb.post('/api/hooks/purchase', json={}).status_code in (401, 403))
+r = hb.post('/api/hooks/purchase', headers=H, json={'merchant': "LOWE'S HOME CENTERS #1234", 'items': ['GE SILICONE 2 CAULK WHT 10.1OZ', 'HUSKY UTILITY KNIFE'], 'source': 'receipt'}).get_json()
+titles = [t['title'] for t in r['ticked']]
+check('a Lowe\'s receipt with caulk ticks off the caulk, not the filter or the dog food', titles == ['Caulk'], r)
+r = hb.post('/api/hooks/purchase', headers=H, json={'merchant': 'ENTERGY ARKANSAS', 'amount': 142.1, 'source': 'bank alert'}).get_json()
+check('an Entergy bank alert ticks the Entergy bill and it moves to next month', [t['title'] for t in r['ticked']] == ['Pay entergy electric bill'] and r['ticked'][0].get('next_due'), r)
+r = hb.post('/api/hooks/purchase', headers=H, json={'merchant': 'WALMART SUPERCENTER', 'amount': 60}).get_json()
+check('a bank alert alone never ticks a buy item (it cannot say what was bought)', r['ticked'] == [], r)
+q = S.parse_quick('oil change every 5000 miles #truck', d)
+check('"every 5000 miles" is a mileage interval', q.get('miles_every') == 5000 and q['title'] == 'Oil change', q)
+check('"every 5k miles" too', S.parse_quick('rotate tires every 5k miles', d).get('miles_every') == 5000)
+hb.post('/api/hooks/miles', headers=H, json={'total': 10000})
+oil = c.post('/api/quick', json={'text': 'oil change every 5000 miles #truck'}).get_json()['item']
+hb.post('/api/hooks/miles', headers=H, json={'total': 14600})
+b = c.get('/api/board').get_json()
+o = next(i for i in b['items'] if i['id'] == oil['id'])
+check('at 4,600 of 5,000 miles it comes up on the board', o.get('trigger_hit') == '4,600 of 5,000 mi', o.get('trigger_hit'))
+c.post(f"/api/items/{oil['id']}/done", json={'done': True})
+o = next(i for i in c.get('/api/board').get_json()['items'] if i['id'] == oil['id'])
+check('ticking it off restarts the count and it stays on the list quietly', not o.get('trigger_hit') and o['status'] == 'open', o)
+
 print('\n' + ('ALL PASS' if not fails else f'{len(fails)} FAILED'))
 sys.exit(1 if fails else 0)

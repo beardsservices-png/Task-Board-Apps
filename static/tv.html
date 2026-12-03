@@ -415,13 +415,14 @@ async function select() {
   try {
     if (undo) {
       const t = ticked[id]; delete ticked[id];
-      if (t.repeat) await post(`/api/items/${id}/undo-repeat`, {was_due: t.was_due});
+      if (t.miles) await post(`/api/items/${id}/undo-repeat`, {was_miles: t.was_miles});
+      else if (t.repeat) await post(`/api/items/${id}/undo-repeat`, {was_due: t.was_due});
       else await post(`/api/items/${id}/done`, {done: false});
       toast('Put back');
     } else {
       const r = await post(`/api/items/${id}/done`, {done: true});
-      ticked[id] = {repeat: r.repeat, was_due: r.was_due, keep: true, at: Date.now()};
-      toast(r.repeat ? `Done. Comes back ${due(r.next_due)[0]}.` : 'Done ✓   (OK again to undo)');
+      ticked[id] = {repeat: r.repeat, was_due: r.was_due, miles: r.miles, was_miles: r.was_miles, keep: true, at: Date.now()};
+      toast(r.miles ? `Done. Comes back in ${r.next_in.toLocaleString()} miles.` : r.repeat ? `Done. Comes back ${due(r.next_due)[0]}.` : 'Done ✓   (OK again to undo)');
     }
   } catch (e) { toast('Could not reach the board'); el.classList.toggle('done', undo); }
 }

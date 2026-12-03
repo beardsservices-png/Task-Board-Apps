@@ -98,6 +98,9 @@ def init_db():
     cols = {r[1] for r in conn.execute('PRAGMA table_info(items)')}
     if 'trigger' not in cols:
         conn.execute("ALTER TABLE items ADD COLUMN trigger TEXT NOT NULL DEFAULT ''")
+    if 'miles_every' not in cols:       # truck maintenance by the miles the BHS app's GPS records
+        conn.execute('ALTER TABLE items ADD COLUMN miles_every INTEGER')
+        conn.execute('ALTER TABLE items ADD COLUMN miles_last REAL')
     conn.execute('CREATE INDEX IF NOT EXISTS idx_items_status ON items(status)')
     conn.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_items_source ON items(source, source_id) '
                  'WHERE source_id IS NOT NULL')
@@ -186,7 +189,7 @@ OPEN_API = ('/api/login', '/api/logout', '/api/me', '/api/pair/start', '/api/pai
 TV_ALLOWED = (('GET', '/api/board'), ('GET', '/api/items'), ('POST', '/api/items'), ('POST', '/api/quick'), ('GET', '/api/pics'),
               ('POST', '/api/assistant'), ('POST', '/api/assistant/undo'), ('GET', '/api/assistant/history'),
               ('GET', '/api/brief'))
-TV_DONE = re.compile(r'^/api/items/\d+/done$')
+TV_DONE = re.compile(r'^/api/items/\d+/(done|undo-repeat)$')
 TV_PIC = re.compile(r'^/api/pics/\d+/(file|show)$')
 
 
@@ -307,6 +310,12 @@ def clean(data, partial=False):
         if r not in REPEATS:
             raise ValueError('repeat is weekly, monthly, quarterly or yearly')
         out['repeat'] = r
+    if 'miles_every' in data:
+        try:
+            m = int(float(data.get('miles_every'))) if data.get('miles_every') not in (None, '') else None
+        except (TypeError, ValueError):
+            raise ValueError('miles_every is a number of miles')
+        out['miles_every'] = m if m and m > 0 else None
     if 'trigger' in data:
         t = str(data.get('trigger') or '').strip().lower()
         if t not in TRIGGERS:
@@ -361,6 +370,10 @@ def parse_quick(text, today=None):
         item['priority'] = 3
     if take(r'\s\^(?=\s)') or take(r'\bbefore i (leave|go)\b'):
         item['before_leave'] = 1
+    m = take(r'\bevery\s+([\d,]+)\s*(k\b|thousand\s+)?\s*(mi|miles)\b')
+    if m:
+        n = int(m.group(1).replace(',', ''))
+        item['miles_every'] = n * 1000 if (m.group(2) or (n < 100)) else n
     m = take(r'\b(every week|weekly|every month|monthly|every quarter|quarterly|every year|yearly|annually)\b')
     if m:
         w = m.group(1).lower()
@@ -435,6 +448,8 @@ def list_items(conn, status='open'):
 def add_item(conn, values, source='app', source_id=None):
     vals = clean(values)
     vals.update(source=source, created_at=stamp(), updated_at=stamp())
+    if vals.get('miles_every'):
+        vals['miles_last'] = miles_total(conn)
     if source_id:
         vals['source_id'] = str(source_id)
     cur = conn.execute(f"INSERT INTO items ({', '.join(vals)}) VALUES ({','.join('?' * len(vals))})",
@@ -448,6 +463,13 @@ def mark_done(conn, iid, done=True):
     if not row:
         return None
     today = now_local().date()
+    if done and row['miles_every'] and row['status'] == 'open':
+        # Done at today's miles; it comes back by itself after the next stretch.
+        was = row['miles_last']
+        conn.execute('UPDATE items SET miles_last = ?, last_done = ?, updated_at = ? WHERE id = ?',
+                     (miles_total(conn), stamp(), stamp(), iid))
+        conn.commit()
+        return {'miles': True, 'was_miles': was, 'next_in': row['miles_every']}
     if done and row['repeat'] and row['status'] == 'open':
         # A repeating item does not leave the list: it moves to its next date.
         nd = next_due(row['due_date'], row['repeat'], today)
@@ -540,10 +562,14 @@ def items_done(iid):
 @app.route('/api/items/<int:iid>/undo-repeat', methods=['POST'])
 def items_undo_repeat(iid):
     """Undo a tick on a repeating item: put its date back."""
-    was = (request.get_json(silent=True) or {}).get('was_due')
+    d = request.get_json(silent=True) or {}
+    was = d.get('was_due')
     conn = get_db()
     try:
-        conn.execute('UPDATE items SET due_date = ?, updated_at = ? WHERE id = ?', (was or None, stamp(), iid))
+        if 'was_miles' in d:
+            conn.execute('UPDATE items SET miles_last = ?, updated_at = ? WHERE id = ?', (d['was_miles'], stamp(), iid))
+        else:
+            conn.execute('UPDATE items SET due_date = ?, updated_at = ? WHERE id = ?', (was or None, stamp(), iid))
         conn.commit()
         return jsonify({'ok': True})
     finally:
@@ -677,9 +703,17 @@ def board():
     events, cal_err = calendar_events(cal_url, cal_ignore) if cal_url else (None, None)
     w = weather()
     hits = trigger_hits(w)
+    conn2 = get_db()
+    try:
+        mt = miles_total(conn2)
+    finally:
+        conn2.close()
     for i in items:
         if i.get('trigger') and i['trigger'] in hits:
             i['trigger_hit'] = hits[i['trigger']]
+        ms = miles_status(i, mt)
+        if ms:
+            i['trigger_hit'] = ms
     return jsonify({'now': stamp(), 'today': now_local().date().isoformat(), 'weather': w,
                     'assistant': assistant.enabled(),
                     'calendar': events, 'calendar_error': cal_err, 'calendar_linked': bool(cal_url),
@@ -921,6 +955,98 @@ def tv_revoke(did):
     conn = get_db()
     try:
         conn.execute('UPDATE tv_devices SET revoked = 1 WHERE id = ?', (did,))
+        conn.commit()
+        return jsonify({'ok': True})
+    finally:
+        conn.close()
+
+
+# --------------------------------------------------------------------------- from the BHS app (api/board_link.py there)
+# The BHS app sends what it already knows; the board decides what that means. Bearer BOARD_API_TOKEN only.
+
+def miles_total(conn):
+    try:
+        return float(setting(conn, 'miles_total', '0') or 0)
+    except ValueError:
+        return 0.0
+
+
+def miles_status(i, total):
+    """'4,850 of 5,000 mi' once an item is within 10% of due, else None."""
+    if not i.get('miles_every'):
+        return None
+    since = max(0.0, total - (i.get('miles_last') or 0))
+    if since < i['miles_every'] * 0.9:
+        return None
+    return f"{since:,.0f} of {i['miles_every']:,} mi"
+
+
+def _wordset(s):
+    s = re.sub(r"[^a-z0-9 ]", ' ', (s or '').lower().replace("'", ''))
+    stop = {'the', 'and', 'for', 'with', 'pack', 'each', 'inch', 'ft', 'pc', 'pcs', 'buy', 'get', 'new'}
+    return {w.rstrip('s') for w in s.split() if len(w) > 2 and w not in stop}
+
+
+def _bearer_only():
+    tok = (os.environ.get('BOARD_API_TOKEN') or '').strip()
+    sent = request.headers.get('Authorization', '')
+    return bool(tok) and sent.lower().startswith('bearer ') and hmac.compare_digest(sent[7:].strip(), tok)
+
+
+@app.route('/api/hooks/purchase', methods=['POST'])
+def hook_purchase():
+    """A receipt (store + item names) ticks off buy items it names; a bank alert (merchant) ticks off a
+    bill that names the merchant. Conservative: a word has to match, never just the store."""
+    if not _bearer_only():
+        return bad('BHS app token only', 403)
+    d = request.get_json(silent=True) or {}
+    merchant, items = str(d.get('merchant') or ''), [str(x) for x in (d.get('items') or [])][:80]
+    mwords = _wordset(merchant.replace('-', ''))
+    conn = get_db()
+    ticked = []
+    try:
+        for it in list_items(conn, 'open'):
+            title_w = _wordset(it['title'])
+            if not title_w:
+                continue
+            hit = False
+            if it['kind'] == 'buy' and items:
+                store_ok = not it.get('store') or bool(_wordset(it['store'].replace('-', '')) & mwords)
+                for line in items:
+                    lw = _wordset(line)
+                    if store_ok and lw and (title_w <= lw or len(title_w & lw) >= max(1, min(2, len(title_w)))):
+                        hit = True
+                        break
+            elif it['kind'] == 'do' and not items and mwords:
+                is_bill = (it.get('area') or '').lower() == 'bills' or re.search(r'\b(pay|bill)\b', it['title'], re.I)
+                hit = bool(is_bill and (title_w & mwords))
+            if hit:
+                r = mark_done(conn, it['id'], True) or {}
+                note = f"Ticked by your {d.get('source') or 'purchase'}: {merchant}".strip()
+                conn.execute("UPDATE items SET notes = TRIM(COALESCE(notes, '') || ' ' || ?) WHERE id = ?",
+                             (f"[{now_local():%b %-d}] {note}", it['id']))
+                conn.commit()
+                ticked.append({'id': it['id'], 'title': it['title'], **{k: v for k, v in r.items() if k == 'next_due'}})
+        return jsonify({'ticked': ticked})
+    finally:
+        conn.close()
+
+
+@app.route('/api/hooks/miles', methods=['POST'])
+def hook_miles():
+    if not _bearer_only():
+        return bad('BHS app token only', 403)
+    d = request.get_json(silent=True) or {}
+    try:
+        total = float(d.get('total'))
+    except (TypeError, ValueError):
+        return bad('total is a number of miles')
+    conn = get_db()
+    try:
+        set_setting(conn, 'miles_total', str(round(total, 1)))
+        set_setting(conn, 'miles_as_of', str(d.get('as_of') or stamp()))
+        # Items made before the first figure arrived start counting from it.
+        conn.execute('UPDATE items SET miles_last = ? WHERE miles_every IS NOT NULL AND miles_last IS NULL', (total,))
         conn.commit()
         return jsonify({'ok': True})
     finally:

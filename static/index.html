@@ -286,7 +286,8 @@ async function toggleDone(id) {
   const done = it.status !== 'done';
   try {
     const r = await api(`/api/items/${id}/done`, {method: 'POST', body: {done}});
-    if (r.repeat) toast(`Done. Next: ${dueWords(r.next_due).txt}`, () => api(`/api/items/${id}/undo-repeat`, {method: 'POST', body: {was_due: r.was_due}}).then(refresh));
+    if (r.miles) toast(`Done. Comes back in ${r.next_in.toLocaleString()} miles.`, () => api(`/api/items/${id}/undo-repeat`, {method: 'POST', body: {was_miles: r.was_miles}}).then(refresh));
+    else if (r.repeat) toast(`Done. Next: ${dueWords(r.next_due).txt}`, () => api(`/api/items/${id}/undo-repeat`, {method: 'POST', body: {was_due: r.was_due}}).then(refresh));
     else if (done) toast('Done', () => api(`/api/items/${id}/done`, {method: 'POST', body: {done: false}}).then(refresh));
     refresh();
   } catch (e) { toast(e.message); }
