@@ -16,6 +16,12 @@ def check(label, ok, detail=''):
 d = date(2026, 12, 2)  # a Wednesday
 q = S.parse_quick('buy 2 brake pads @autozone !', d)
 check('buy, qty, store, now', q == {'kind': 'buy', 'priority': 1, 'store': 'AutoZone', 'qty': '2', 'title': 'Brake pads'}, q)
+q = S.parse_quick('buy two brake pads at autozone', d)
+check('said out loud: "buy two brake pads at AutoZone"', q == {'kind': 'buy', 'priority': 2, 'store': 'AutoZone', 'qty': '2', 'title': 'Brake pads'}, q)
+q = S.parse_quick('get a couple of furnace filters from home depot', d)
+check('"a couple of ... from Home Depot"', q.get('store') == 'Home Depot' and q.get('qty') == '2' and q['title'] == 'Furnace filters', q)
+q = S.parse_quick('meet Dale at the shop', d)
+check('"at the shop" is not a store', 'store' not in q and q['kind'] == 'do', q)
 q = S.parse_quick('pay the propane bill monthly friday', d)
 check('a bill repeats, is due Friday, files under Bills', q.get('repeat') == 'monthly' and q.get('due_date') == '2026-12-04' and q.get('area') == 'Bills', q)
 q = S.parse_quick('winterize crawlspace door #home ~', d)
@@ -45,6 +51,9 @@ check('the TV is paired', tv.post('/api/pair/poll', json=start).get_json() == {'
 check('the TV reads the board', tv.get('/api/board').status_code == 200)
 check('the TV may tick off', tv.post(f"/api/items/{r['id']}/done", json={'done': False}).status_code == 200)
 check('the TV may not delete', tv.delete(f"/api/items/{r['id']}").status_code == 403)
+check('the TV may change an item (priority, date, leaving list)', tv.put(f"/api/items/{r['id']}", json={'priority': 1}).status_code == 200)
+check('the TV may change the look', tv.post('/api/settings', json={'theme': 'lake'}).status_code == 200)
+check('the TV may not change the calendar link', tv.post('/api/settings', json={'calendar_url': 'https://x'}).status_code == 403)
 check('the TV may not pair another TV', tv.post('/api/tv/approve', json={'code': '1'}).status_code == 403)
 check('the TV may not read settings', tv.get('/api/settings').status_code == 403)
 dev = c.get('/api/tv/devices').get_json()['devices'][0]

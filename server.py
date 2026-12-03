@@ -190,6 +190,7 @@ TV_ALLOWED = (('GET', '/api/board'), ('GET', '/api/items'), ('POST', '/api/items
               ('POST', '/api/assistant'), ('POST', '/api/assistant/undo'), ('GET', '/api/assistant/history'),
               ('GET', '/api/brief'))
 TV_DONE = re.compile(r'^/api/items/\d+/(done|undo-repeat)$')
+TV_EDIT = re.compile(r'^/api/items/\d+$')     # the TV may change an item (priority, date, leaving list), not delete it
 TV_PIC = re.compile(r'^/api/pics/\d+/(file|show)$')
 
 
@@ -206,7 +207,9 @@ def gate():
         return r
     if p['role'] == 'tv' and not ((request.method, path) in TV_ALLOWED
                                   or (request.method == 'POST' and TV_DONE.match(path))
-                                  or TV_PIC.match(path)):
+                                  or TV_PIC.match(path)
+                                  or (request.method == 'PUT' and TV_EDIT.match(path))
+                                  or (request.method == 'POST' and path == '/api/settings')):
         return bad('The TV can only show the board and tick things off. Do that on the phone.', 403)
     g.who = p
     return None
@@ -269,6 +272,18 @@ STORE_WORDS = {
     'tractorsupply': 'Tractor Supply', 'tsc': 'Tractor Supply', 'rockauto': 'RockAuto',
     'dollargeneral': 'Dollar General', 'dg': 'Dollar General', 'aldi': 'Aldi', 'sams': "Sam's Club",
 }
+
+
+SPOKEN_STORES = {
+    'autozone': 'AutoZone', 'auto zone': 'AutoZone', "o'reilly": "O'Reilly", 'oreilly': "O'Reilly", "o'reilly's": "O'Reilly",
+    'oreillys': "O'Reilly", 'napa': 'NAPA', "lowe's": "Lowe's", 'lowes': "Lowe's", 'home depot': 'Home Depot',
+    'walmart': 'Walmart', 'wal-mart': 'Walmart', 'amazon': 'Amazon', 'ace': 'Ace', 'ace hardware': 'Ace',
+    "harp's": "Harp's", 'harps': "Harp's", 'tractor supply': 'Tractor Supply', 'rockauto': 'RockAuto', 'rock auto': 'RockAuto',
+    'dollar general': 'Dollar General', 'aldi': 'Aldi', "sam's": "Sam's Club", "sam's club": "Sam's Club", 'sams club': "Sam's Club",
+    'harbor freight': 'Harbor Freight', 'menards': 'Menards', 'atwoods': 'Atwoods', "atwood's": 'Atwoods',
+}
+NUMBER_WORDS = {'a': 1, 'an': 1, 'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6, 'seven': 7, 'eight': 8,
+                'nine': 9, 'ten': 10, 'twelve': 12, 'a couple': 2, 'couple': 2, 'a dozen': 12, 'dozen': 12}
 
 
 def clean(data, partial=False):
@@ -356,6 +371,13 @@ def parse_quick(text, today=None):
             t = t[:m.start()] + ' ' + t[m.end():]
         return m
 
+    # Said out loud: "... at AutoZone", "from Home Depot" (a store it knows), "two" -> 2.
+    spoken = r"\s(?:at|from)\s+(the\s+)?(" + '|'.join(sorted({re.escape(k) for k in SPOKEN_STORES}, key=len, reverse=True)) + r")(?=\s|$)"
+    m = re.search(spoken, t, re.I)
+    if m and '@' not in t:
+        item['store'] = SPOKEN_STORES[m.group(2).lower()]
+        item['kind'] = 'buy'
+        t = t[:m.start()] + ' ' + t[m.end():]
     m = take(r'\s@([\w\'.-]+)')
     if m:
         raw = m.group(1)
@@ -406,6 +428,11 @@ def parse_quick(text, today=None):
         m = re.match(r'^(\d+(?:\.\d+)?)\s*(?:x\s+)?(.+)$', t, re.I)
         if m:
             item['qty'], t = m.group(1), m.group(2)
+        else:
+            m = re.match(r'^(a couple of|a couple|couple of|a dozen|dozen|one|two|three|four|five|six|seven|eight|nine|ten|twelve)\s+(.+)$', t, re.I)
+            if m:
+                w = m.group(1).lower().replace(' of', '')
+                item['qty'], t = str(NUMBER_WORDS.get(w, 1)), m.group(2)
     title = re.sub(r'\s+', ' ', t).strip(' ,.-')
     item['title'] = title[:1].upper() + title[1:]
     if 'area' not in item and re.search(r'\b(pay|bill|bills|invoice|renew|tax|taxes|insurance)\b', title, re.I):
@@ -842,7 +869,12 @@ def tv_layout(conn):
 
 @app.route('/api/settings', methods=['GET', 'POST'])
 def settings_route():
-    if g.who['role'] != 'owner':
+    if g.who['role'] == 'tv':
+        # From the couch: the look and the layout only; the calendar link stays on the phone.
+        data = request.get_json(silent=True) or {}
+        if request.method != 'POST' or set(data) - {'theme', 'tv_layout'}:
+            return bad('Change that on the phone', 403)
+    elif g.who['role'] != 'owner':
         return bad('Phone only', 403)
     conn = get_db()
     try:

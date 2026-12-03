@@ -90,6 +90,18 @@ body.night{opacity:.5}
 .toast{position:absolute;left:50%;bottom:1.5rem;transform:translateX(-50%);background:var(--text);color:var(--bg);
   padding:.6rem 1.2rem;border-radius:.7rem;font-size:1rem;display:none}
 .toast.on{display:block}
+.bar{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
+.bar .bb{border:.12rem solid var(--line);border-radius:.6rem;padding:.3rem .7rem;font-size:.85rem;color:var(--text);background:var(--panel);white-space:nowrap}
+.bar .bb:focus{outline:none;border-color:var(--focus);background:var(--focusbg)}
+.foot .meta2{display:flex;gap:1.2rem;color:var(--muted);font-size:.8rem;margin-left:auto;align-items:center}
+.imenu{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:#0008}
+.imenu.on{display:flex}
+.imenu .box{background:var(--panel);border:.15rem solid var(--accent);border-radius:1rem;padding:1rem 1.2rem;min-width:24rem;max-width:80%}
+.imenu h4{margin:0 0 .7rem;font-size:1.3rem;font-weight:500}
+.imenu .opts{display:grid;grid-template-columns:1fr 1fr;gap:.45rem}
+.imenu .opt{border:.12rem solid var(--line);border-radius:.6rem;padding:.55rem .8rem;font-size:1rem}
+.imenu .opt:focus{outline:none;border-color:var(--focus);background:var(--focusbg)}
+.imenu .hint3{margin-top:.7rem;font-size:.8rem;color:var(--muted)}
 /* ---- motion ---- */
 body.m-float #board{transform-origin:0 0;animation:float calc(150s * var(--mk,1)) ease-in-out infinite alternate;will-change:transform}
 @keyframes float{
@@ -138,6 +150,7 @@ body.m-lava .lava{display:block}
 <div class="over" id="leave"></div>
 <div class="over pair" id="pair"></div>
 <div class="toast" id="toast"></div>
+<div class="imenu" id="imenu"><div class="box" id="imenuBox"></div></div>
 <div class="talk" id="talk"><div class="you" id="talkYou"></div><div class="say" id="talkSay"></div><div class="chg" id="talkChg"></div><div class="hint2" id="talkHint"></div></div>
 
 <script>
@@ -308,8 +321,9 @@ function render() {
   on.forEach(p => trim('#pn-' + p.id));
   applyMotion();
   // columns that changed place slide there (only when they really moved: a shuffle)
+  const slide = slideNext; slideNext = false;
   document.querySelectorAll('#cols .stack').forEach(st => {
-    const b = before[st.dataset.k]; if (!b) return;
+    const b = before[st.dataset.k]; if (!b || !slide) return;
     const a = st.getBoundingClientRect(), dx = b.left - a.left;
     if (Math.abs(dx) < 4) return;
     st.style.transition = 'none'; st.style.transform = `translateX(${dx}px)`;
@@ -367,16 +381,106 @@ function renderTop() {
 function renderFoot(msg) {
   const done = (D && D.done_today || []).length;
   const age = lastOk ? Math.round((Date.now() - lastOk) / 60000) : 0;
-  $('#foot').innerHTML = `${done ? `<span class="ok">✓ ${done} done today</span>` : '<span>Nothing ticked off yet today</span>'}
-    ${D && D.review_waiting ? `<span>${D.review_waiting} old items to look over on the phone</span>` : ''}
-    <span>▲▼ move · OK ticks off</span>
-    ${D && D.assistant ? '<span class="out" tabindex="0" id="talkBtn" style="margin:0;padding:.2rem .7rem">🎤 Talk to me</span>' : ''}
-    ${layout().panels && !layout().panels.some(p => p.id === 'leave' && p.on) ? '<span class="out" tabindex="0" id="goOut" style="margin:0;padding:.2rem .7rem">🚪 Don&rsquo;t forget</span>' : ''}
-    <span class="r">${esc(msg || (age > 2 ? `Last updated ${age} min ago` : (D && D.tv ? D.tv : '')))}</span>`;
+  const app = !!window.BoardApp;
+  const btn = (id, label, show = true) => show ? `<span class="bb" tabindex="0" id="${id}">${label}</span>` : '';
+  $('#foot').innerHTML = `<div class="bar">
+      ${btn('talkBtn', '🎤 Talk', D && D.assistant)}
+      ${btn('addBtn', '➕ Add', app)}
+      ${btn('goOut', '🚪 Don&rsquo;t forget', layout().panels && !layout().panels.some(p => p.id === 'leave' && p.on))}
+      ${btn('mcBtn', '🧩 Minecraft', app)}
+      ${btn('picBtn', '🖼 Pictures', app)}
+      ${btn('lookBtn', '🎨 Look')}
+      ${btn('layBtn', '▦ Layout')}
+      ${btn('reloadBtn', '↻')}</div>
+    <div class="meta2">${done ? `<span class="ok">✓ ${done} done today</span>` : ''}
+      ${D && D.review_waiting ? `<span>${D.review_waiting} old to look over</span>` : ''}
+      <span>OK = done · hold OK = more</span>
+      <span>${esc(msg || (age > 2 ? `Updated ${age} min ago` : (D && D.tv ? D.tv : '')))}</span></div>`;
 }
 
-// ---------- remote: arrows move, OK ticks off (again = undo), Back leaves
-function focusables() { return [...document.querySelectorAll(($('#leave').classList.contains('on') ? '#leave ' : '#board ') + '[tabindex]')]; }
+// ---------- the TV's own controls (Brian, 3 Dec: "it needs better access via the TV side")
+const TV_THEMES = ['graphite', 'workshop', 'lake', 'forest', 'blueprint', 'sunrise'];
+const THEME_NAME = {graphite: 'Graphite', workshop: 'Workshop', lake: 'Ozark Lake', forest: 'Forest', blueprint: 'Blueprint', sunrise: 'Sunrise'};
+const P5 = (id, on, col, size) => ({id, on, col, size});
+const TV_LAYOUTS = [
+  ['Lists', [P5('leave', 1, 1, 2), P5('today', 1, 1, 2), P5('todo', 1, 2, 3), P5('buy', 1, 3, 2), P5('done', 0, 3, 1), P5('week', 0, 'bottom', 2), P5('clock', 0, 1, 2)], {clock: true, weather: true, hours: true}],
+  ['Today first', [P5('today', 1, 1, 3), P5('leave', 1, 1, 1), P5('todo', 1, 2, 2), P5('buy', 1, 3, 1), P5('week', 1, 'bottom', 1), P5('done', 0, 3, 1), P5('clock', 0, 1, 2)], {clock: true, weather: true, hours: true}],
+  ['Clock big', [P5('clock', 1, 1, 3), P5('todo', 1, 2, 2), P5('buy', 1, 2, 1), P5('leave', 0, 1, 1), P5('today', 0, 1, 1), P5('done', 0, 2, 1), P5('week', 0, 'bottom', 1)], {clock: false, weather: false, hours: false}],
+  ['Everything', [P5('leave', 1, 1, 1), P5('today', 1, 1, 2), P5('todo', 1, 2, 3), P5('buy', 1, 3, 2), P5('done', 1, 3, 1), P5('week', 1, 'bottom', 1), P5('clock', 0, 1, 2)], {clock: true, weather: true, hours: true}],
+];
+let layoutI = 0;
+async function saveSettings(body) {
+  const r = await fetch('/api/settings', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Could not save');
+  return r.json();
+}
+async function nextLook() {
+  const cur = document.documentElement.dataset.theme || 'graphite';
+  const t = TV_THEMES[(TV_THEMES.indexOf(cur) + 1) % TV_THEMES.length];
+  document.documentElement.dataset.theme = t;
+  toast('Look: ' + THEME_NAME[t]);
+  try { await saveSettings({theme: t}); } catch (e) { toast(e.message); }
+}
+async function nextLayout() {
+  layoutI = (layoutI + 1) % TV_LAYOUTS.length;
+  const [name, panels, header] = TV_LAYOUTS[layoutI];
+  const L = {...layout(), panels: JSON.parse(JSON.stringify(panels)), header: {...header}, text: name === 'Everything' ? 'small' : 'normal'};
+  D.layout = L; focusAt = 0; render(); toast('Layout: ' + name + ' (fine-tune it on the phone)');
+  setTimeout(() => { const b = $('#layBtn'); if (b) b.focus(); }, 50);
+  try { await saveSettings({tv_layout: L}); } catch (e) { toast(e.message); }
+}
+// ➕ Add: say it, and it goes on the board through the same words as the phone's box (free, no Claude).
+let adding = false;
+function startAdd() {
+  if (!window.BoardApp) return;
+  adding = true; talking = true;
+  talkShow('Add to the board', '<span class="dot3">Listening</span>', '', 'Say it like: "buy two brake pads at AutoZone" · Back cancels');
+  BoardApp.listen();
+}
+async function sendAdd(text) {
+  adding = false; talking = false;
+  try {
+    const j = await post('/api/quick', {text});
+    lastChanges = [{action: 'added', id: j.item.id, title: j.item.title}];
+    talkShow(`“${esc(text)}”`, `Added to ${j.item.kind === 'buy' ? 'To buy' + (j.item.store ? ' · ' + esc(j.item.store) : '') : 'To do'}: <b>${esc(j.item.title)}</b>`, '', 'OK = undo that · Back closes');
+    if (window.BoardApp) BoardApp.say('Added ' + j.item.title + '.');
+    talkT = setTimeout(() => closeTalk(), 12000);
+  } catch (e) { talkShow(undefined, 'Could not add that.', '', 'Back closes'); }
+}
+
+// Hold OK on an item: what you can do to it from the couch.
+let menuFor = null;
+function openItemMenu(id) {
+  const it = D.items.find(i => i.id === id); if (!it) return;
+  menuFor = it;
+  const d = n => { const x = new Date(); x.setDate(x.getDate() + n); return localISO(x); };
+  const opts = [
+    ['done', '✓ Done'], ['p1', '⬆ Now'], ['p2', '➡ Soon'], ['p3', '⬇ Someday'],
+    ['tomorrow', '📅 Tomorrow'], ['week', '📅 Next week'],
+    ['leave', it.before_leave ? '🚪 Off the leaving list' : '🚪 On the leaving list'], ['snooze', '💤 Snooze a day'],
+  ];
+  $('#imenuBox').innerHTML = `<h4>${esc(it.title)}</h4><div class="opts">${opts.map(([k, l]) => `<span class="opt" tabindex="0" data-act="${k}">${l}</span>`).join('')}</div>
+    <div class="hint3">OK picks · Back closes · remove things on the phone</div>`;
+  $('#imenu').classList.add('on');
+  $('#imenu').dataset.d1 = d(1); $('#imenu').dataset.d7 = d(7);
+  $('#imenuBox .opt').focus();
+}
+function closeItemMenu() { $('#imenu').classList.remove('on'); menuFor = null; }
+async function itemAct(act) {
+  const it = menuFor; if (!it) return;
+  closeItemMenu();
+  const put = body => fetch(`/api/items/${it.id}`, {method: 'PUT', credentials: 'same-origin', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}).then(r => { if (!r.ok) throw new Error(); });
+  try {
+    if (act === 'done') { const r = await post(`/api/items/${it.id}/done`, {done: true}); toast(r.repeat ? `Done. Comes back ${due(r.next_due)[0]}.` : r.miles ? 'Done. Mileage count restarted.' : 'Done ✓'); }
+    else if (act[0] === 'p') { await put({priority: +act[1]}); toast({1: 'Now', 2: 'Soon', 3: 'Someday'}[act[1]] + ': ' + it.title); }
+    else if (act === 'tomorrow' || act === 'snooze') { await put({due_date: $('#imenu').dataset.d1}); toast('Tomorrow: ' + it.title); }
+    else if (act === 'week') { await put({due_date: $('#imenu').dataset.d7}); toast('Next week: ' + it.title); }
+    else if (act === 'leave') { await put({before_leave: it.before_leave ? 0 : 1}); toast(it.before_leave ? 'Off the leaving list' : 'On the leaving list'); }
+  } catch (e) { toast('Could not reach the board'); }
+  focusAt = 0; load();
+}
+
+function focusables() { return [...document.querySelectorAll(($('#imenu').classList.contains('on') ? '#imenu ' : $('#leave').classList.contains('on') ? '#leave ' : '#board ') + '[tabindex]')]; }
 function wireFocus() {
   document.querySelectorAll('[tabindex]').forEach(el => el.onfocus = () => { focusAt = Date.now(); });
   const go = $('#goOut'); if (go) go.onclick = openLeave;
@@ -404,11 +508,18 @@ function move(dir) {
 }
 async function select() {
   focusAt = Date.now();
-  if ($('#talk').classList.contains('on')) { if (lastChanges && lastChanges.length) return undoTalk(); if (!talking) return startTalk(); return; }
+  if ($('#talk').classList.contains('on')) { if (lastChanges && lastChanges.length) return undoTalk(); if (!talking) return D && D.assistant ? startTalk() : startAdd(); return; }
   const el = document.activeElement;
   if (!el || !el.dataset) return;
+  if ($('#imenu').classList.contains('on')) { if (el.dataset.act) return itemAct(el.dataset.act); return; }
   if (el.id === 'goOut') return openLeave();
   if (el.id === 'talkBtn') return startTalk();
+  if (el.id === 'addBtn') return startAdd();
+  if (el.id === 'mcBtn') { if (window.BoardApp && BoardApp.floatUrl) BoardApp.floatUrl('/mc/?tv=1&mini=1'); return; }
+  if (el.id === 'picBtn') { if (window.BoardApp && BoardApp.floatUrl) BoardApp.floatUrl('/pip'); return; }
+  if (el.id === 'lookBtn') return nextLook();
+  if (el.id === 'layBtn') return nextLayout();
+  if (el.id === 'reloadBtn') { focusAt = 0; toast('Refreshing'); return load(); }
   const id = +el.dataset.id; if (!id) return;
   const undo = !!ticked[id];
   el.classList.toggle('done', !undo);
@@ -432,6 +543,7 @@ async function post(url, body) {
   return r.json();
 }
 function back() {
+  if ($('#imenu').classList.contains('on')) { closeItemMenu(); return; }
   if ($('#talk').classList.contains('on')) { closeTalk(); return; }
   if ($('#leave').classList.contains('on')) { $('#leave').classList.remove('on'); render(); return; }
   if (document.activeElement) document.activeElement.blur();
@@ -447,10 +559,26 @@ document.addEventListener('keydown', e => {
   const k = e.key;
   const map = {ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right'};
   if (map[k]) { e.preventDefault(); move(map[k]); }
-  else if (k === 'Enter' || k === ' ') { e.preventDefault(); select(); }
+  else if (k === 'Enter' || k === ' ') {
+    e.preventDefault();
+    const el = document.activeElement, onItem = el && el.dataset && el.dataset.id && !$('#imenu').classList.contains('on') && !$('#talk').classList.contains('on');
+    if (!onItem) { if (!e.repeat) { lastKeyOk = Date.now(); select(); } return; }
+    if (!e.repeat) { okDownAt = Date.now(); okHeld = false; }
+    else if (!okHeld && Date.now() - okDownAt > 600) { okHeld = true; openItemMenu(+el.dataset.id); }
+  }
   else if (k === 'Escape' || k === 'Backspace' || k === 'GoBack') { e.preventDefault(); back(); }
 });
-document.addEventListener('click', e => { const el = e.target.closest('[tabindex]'); if (el) { el.focus(); select(); } });
+let okDownAt = 0, okHeld = false, lastKeyOk = 0;
+document.addEventListener('keyup', e => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const el = document.activeElement;
+  if (okHeld) { okHeld = false; return; }
+  if (el && el.dataset && el.dataset.id && okDownAt && !$('#imenu').classList.contains('on')) {
+    okDownAt = 0; lastKeyOk = Date.now();
+    select();
+  }
+});
+document.addEventListener('click', e => { if (Date.now() - lastKeyOk < 600) return; const el = e.target.closest('[tabindex]'); if (el) { el.focus(); select(); } });
 // ---------- talking to the assistant (the remote's mic through the BHS Board app, the TV's own voice back)
 let talking = false, lastChanges = null, talkT;
 function talkShow(you, say, chg, hint) {
@@ -508,8 +636,8 @@ window.BoardTV = {back,
   partial: t => talkShow(`“${esc(t)}”`),
   heard: (t, err) => {
     if (err) { talking = false; talkShow(undefined, err === 'no-permission' ? 'The TV hasn’t let the app use the mic yet (the installer asks).' : err === 'no-recognizer' ? 'This TV has no speech recognizer for apps.' : 'Didn’t catch that.', '', 'OK = try again · Back closes'); return; }
-    if (!t) { talking = false; talkShow(undefined, 'Didn’t catch that.', '', 'OK = try again · Back closes'); return; }
-    sendTalk(t);
+    if (!t) { talking = false; adding = false; talkShow(undefined, 'Didn’t catch that.', '', 'OK = try again · Back closes'); return; }
+    if (adding) sendAdd(t); else sendTalk(t);
   }, press: a => ({up: () => move('up'), down: () => move('down'), left: () => move('left'), right: () => move('right'), select, back}[a] || (() => {}))()};
 
 // ---------- the leaving list, full screen
@@ -570,7 +698,7 @@ const PREVIEW = /[?&]preview=1/.test(location.search);
 // All of it is CSS transforms on a few layers (the TV's graphics chip does it; no drawing every frame),
 // so it costs the TV's processor nothing, which matters on this TV (StudioView, 30 Nov).
 const SPEED = {slow: 1.8, normal: 1, fast: 0.5};
-let shuffleK = 0, shuffleT = null, motionKey = '';
+let shuffleK = 0, shuffleT = null, motionKey = '', slideNext = false;
 function applyMotion() {
   const m = (layout().motion) || {float: true, lava: true, shuffle: false, speed: 'normal'};
   const k = SPEED[m.speed] || 1, key = JSON.stringify(m);
@@ -580,7 +708,7 @@ function applyMotion() {
   if (key === motionKey) return;
   motionKey = key;
   clearInterval(shuffleT); shuffleT = null;
-  if (m.shuffle) shuffleT = setInterval(() => { shuffleK++; if (Date.now() - focusAt > 25000 && !$('#talk').classList.contains('on')) render(); }, Math.round(6 * 60000 * k));
+  if (m.shuffle) shuffleT = setInterval(() => { shuffleK++; slideNext = true; if (Date.now() - focusAt > 25000 && !$('#talk').classList.contains('on')) render(); }, Math.round(6 * 60000 * k));
   else if (shuffleK) { shuffleK = 0; render(); }
 }
 window.addEventListener('message', e => {
