@@ -36,6 +36,8 @@ from flask import Flask, g, jsonify, request, send_from_directory
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 import assistant
+import push
+import scan
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(HERE, 'static')
@@ -105,6 +107,7 @@ def init_db():
     conn.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_items_source ON items(source, source_id) '
                  'WHERE source_id IS NOT NULL')
     conn.execute('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)')
+    push.ensure_schema(conn)
     conn.execute('CREATE TABLE IF NOT EXISTS pics (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, file TEXT NOT NULL, '
                  'created_at TEXT)')
     conn.execute('''CREATE TABLE IF NOT EXISTS tv_devices (
@@ -706,11 +709,25 @@ def trigger_hits(w):
     return hits
 
 
+def board_items(conn, w=None):
+    """Open items on the board (not the review pile), each with trigger_hit when the weather or the
+    truck's miles brought it up. One rule for the TV and for the phone reminders."""
+    items = [i for i in list_items(conn, 'open') if not i['review']]
+    hits = trigger_hits(w if w is not None else weather())
+    mt = miles_total(conn)
+    for i in items:
+        if i.get('trigger') and i['trigger'] in hits:
+            i['trigger_hit'] = hits[i['trigger']]
+        ms = miles_status(i, mt)
+        if ms:
+            i['trigger_hit'] = ms
+    return items
+
+
 @app.route('/api/board')
 def board():
     conn = get_db()
     try:
-        items = [i for i in list_items(conn, 'open') if not i['review']]
         done_today = rows(conn.execute(
             "SELECT id, kind, title FROM items WHERE (status = 'done' AND substr(done_at, 1, 10) = ?) "
             'OR substr(last_done, 1, 10) = ? ORDER BY COALESCE(done_at, last_done) DESC LIMIT 30',
@@ -729,18 +746,11 @@ def board():
         conn.close()
     events, cal_err = calendar_events(cal_url, cal_ignore) if cal_url else (None, None)
     w = weather()
-    hits = trigger_hits(w)
     conn2 = get_db()
     try:
-        mt = miles_total(conn2)
+        items = board_items(conn2, w)
     finally:
         conn2.close()
-    for i in items:
-        if i.get('trigger') and i['trigger'] in hits:
-            i['trigger_hit'] = hits[i['trigger']]
-        ms = miles_status(i, mt)
-        if ms:
-            i['trigger_hit'] = ms
     return jsonify({'now': stamp(), 'today': now_local().date().isoformat(), 'weather': w,
                     'assistant': assistant.enabled(),
                     'calendar': events, 'calendar_error': cal_err, 'calendar_linked': bool(cal_url),
@@ -1319,7 +1329,108 @@ def static_files(path):
     return bad('Not found', 404)
 
 
+# --------------------------------------------------------------------------- snap a list
+
+SCAN_TYPES = ('image/jpeg', 'image/png', 'image/webp', 'image/gif')
+
+
+@app.route('/api/scan', methods=['POST'])
+def scan_list():
+    """Photos of a list -> what was read, for the phone to show. Saves nothing."""
+    if g.who['role'] != 'owner':
+        return bad('Only the phone can do that', 403)
+    photos = []
+    for f in request.files.getlist('photo')[:scan.MAX_PHOTOS]:
+        if f.mimetype not in SCAN_TYPES:
+            return bad('Send a photo (JPG, PNG or WebP)')
+        data = f.read(5 * 1024 * 1024 + 1)
+        if len(data) > 5 * 1024 * 1024:
+            return bad('That photo is too big. Try again (the phone shrinks it first).')
+        photos.append((f.mimetype, data))
+    conn = get_db()
+    try:
+        return jsonify({'ok': True, **scan.read_list(sys.modules[__name__], conn, photos)})
+    except RuntimeError as e:
+        return bad(str(e), 503)
+    finally:
+        conn.close()
+
+
+# --------------------------------------------------------------------------- reminders on the phone
+
+@app.route('/api/push/key')
+def push_key():
+    conn = get_db()
+    try:
+        return jsonify({'key': push.public_key_b64(conn), 'phones': push.count(conn),
+                        **{k: setting(conn, k, v) for k, v in push.DEFAULTS.items()}})
+    finally:
+        conn.close()
+
+
+@app.route('/api/push/subscribe', methods=['POST'])
+def push_subscribe():
+    data = request.get_json(silent=True) or {}
+    conn = get_db()
+    try:
+        push.subscribe(conn, data.get('subscription'), (request.headers.get('User-Agent') or '')[:200], stamp())
+        return jsonify({'ok': True, 'phones': push.count(conn)})
+    except ValueError as e:
+        return bad(str(e))
+    finally:
+        conn.close()
+
+
+@app.route('/api/push/unsubscribe', methods=['POST'])
+def push_unsubscribe():
+    conn = get_db()
+    try:
+        push.unsubscribe(conn, (request.get_json(silent=True) or {}).get('endpoint') or '')
+        return jsonify({'ok': True, 'phones': push.count(conn)})
+    finally:
+        conn.close()
+
+
+@app.route('/api/push/settings', methods=['POST'])
+def push_settings():
+    data = request.get_json(silent=True) or {}
+    conn = get_db()
+    try:
+        for when in ('morning', 'evening'):
+            if f'push_{when}' in data:
+                set_setting(conn, f'push_{when}', '1' if data[f'push_{when}'] in (True, 1, '1') else '0')
+            if f'push_{when}_hour' in data:
+                try:
+                    h = int(data[f'push_{when}_hour'])
+                except (TypeError, ValueError):
+                    return bad('The hour is 0 to 23')
+                if not 0 <= h <= 23:
+                    return bad('The hour is 0 to 23')
+                set_setting(conn, f'push_{when}_hour', str(h))
+        conn.commit()
+        return jsonify({'ok': True, **{k: setting(conn, k, v) for k, v in push.DEFAULTS.items()}})
+    finally:
+        conn.close()
+
+
+@app.route('/api/push/test', methods=['POST'])
+def push_test():
+    """Sends right now what the morning reminder would say (or a plain test if nothing is due)."""
+    conn = get_db()
+    try:
+        if not push.count(conn):
+            return bad('No phone is signed up for reminders yet', 409)
+        msg = push.digest(board_items(conn), now_local().date(), 'morning') or ('Reminders are on', 'This is what one looks like. Nothing is due today.')
+        sent, dropped = push.send_now(conn, msg[0], msg[1], url='/', tag='board-test')
+        if not sent:
+            return bad("The phone's push service didn't take it. Turn reminders off and on again on this phone.", 502)
+        return jsonify({'ok': True, 'sent': sent})
+    finally:
+        conn.close()
+
+
 init_db()
+push.start(sys.modules[__name__])
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=int(os.environ.get('PORT', 5000)))

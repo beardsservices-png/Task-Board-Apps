@@ -47,3 +47,16 @@ things off, nothing else, and can be disconnected from the phone.
 
 Rebuild the app: `tv-app/build.sh` (JDK + Android SDK platform 35 / build-tools 35; no Gradle). Bump
 `versionCode` in `tv-app/AndroidManifest.xml` first.
+
+## Snap a list and phone reminders (14 Dec 2026)
+
+- **📸 beside the mic**: photos of a written list (up to 4, shrunk on the phone) go to `POST /api/scan`
+  (`scan.py`): Claude reads every line and sorts it (do/buy, store, area, now/soon/someday, quantity),
+  marks hard-to-read lines and anything already on the board. Nothing is saved until he checks the
+  list and taps *Add*, which uses the ordinary `POST /api/items`. Needs `ANTHROPIC_API_KEY`.
+- **Reminders on this phone** (Settings): Web Push from the board itself (`push.py`, adapted from the BHS
+  app). Morning (default 7 am): due today, overdue, and what the weather or the truck's miles brought up.
+  Evening (default 7 pm): due tomorrow. Nothing due = nothing sent; each is claimed once a day.
+  `GET /api/push/key`, `POST /api/push/subscribe|unsubscribe|settings|test`. The VAPID key is made once
+  and kept in `settings` (`vapid_private_pem`): do not delete it, a new key orphans every phone.
+  Owner only; the TV cannot sign up. Store lists on arrival still come from the BHS app.

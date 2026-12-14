@@ -94,6 +94,15 @@ label.f{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
 .login input{width:100%;margin:14px 0 10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:13px}
 .login .btn{width:100%}
 .err{color:var(--late);font-size:14px;min-height:20px}
+.scan{border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:8px;background:var(--bg)}
+.scan.off{opacity:.5}
+.scan-top{display:flex;gap:10px;align-items:center}
+.scan-top input[type=checkbox]{width:22px;height:22px;flex:none}
+.scan-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.scan-row select{width:auto;flex:1 1 30%;padding:8px}
+.scan-row .f-in{flex:1 1 45%;padding:8px 10px}
+.scan-warn{color:var(--late);font-size:13px;margin-top:6px}
+.remrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px;line-height:1.5}
 </style>
 </head>
 <body>
@@ -176,6 +185,8 @@ function renderShell() {
     <form class="add" id="addForm" autocomplete="off">
       <input id="addBox" placeholder="Add something… “buy furnace filter @lowes”" enterkeyhint="done">
       <button type="button" class="mic" id="mic" aria-label="Say it">🎤</button>
+      <button type="button" id="snap" aria-label="Snap a list" title="Photo of a written list">📸</button>
+      <input type="file" id="snapFile" accept="image/*" multiple hidden>
       <button class="go" aria-label="Add">Add</button>
     </form>
     <div class="hint" id="hint">! now · ~ someday · ^ before I leave · @store · #area · monthly · friday · before the freeze · next dry day</div>
@@ -186,6 +197,8 @@ function renderShell() {
   $('#gear').onclick = openSettings;
   $('#picsBtn').onclick = openPics;
   $('#chatBtn').onclick = openChat;
+  $('#snap').onclick = () => $('#snapFile').click();
+  $('#snapFile').onchange = e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) snapList(f); };
   setupMic();
 }
 
@@ -389,6 +402,7 @@ async function openSettings() {
       <button class="btn main" id="tvGo" style="width:100%">Connect</button>
       ${devs.devices.length ? `<div style="margin-top:12px">${devs.devices.map(d => `<div class="dev"><span>📺 ${esc(d.name)}<br><small style="color:var(--muted)">last seen ${esc((d.last_seen || 'never').replace('T', ' ').slice(0, 16))}</small></span><button class="btn" data-rev="${d.id}">Disconnect</button></div>`).join('')}</div>` : ''}
     </div>
+    <div class="card" id="remCard"><b>Reminders on this phone</b><p style="margin-top:6px">Checking…</p></div>
     ${themeCard(st.theme || 'graphite')}
     <div class="card"><b>The TV screen</b>
       <p style="margin-top:6px">Pick what shows, where, and how big. You see it change as you go.</p>
@@ -423,6 +437,124 @@ async function openSettings() {
   };
   $('#calClear').onclick = async () => { await api('/api/settings', {method: 'POST', body: {calendar_url: ''}}); openSettings(); };
   $('#out').onclick = async () => { await api('/api/logout', {method: 'POST'}); location.reload(); };
+  remindersCard();
+}
+
+// ---------- reminders on this phone (Web Push)
+const HOURS = [...Array(24).keys()].map(h => [h, new Date(2000, 0, 1, h).toLocaleTimeString(undefined, {hour: 'numeric'})]);
+async function mySub() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return undefined;
+  const reg = await navigator.serviceWorker.ready; return reg.pushManager.getSubscription();
+}
+function b64ToBytes(b) { const s = atob((b + '='.repeat((4 - b.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(s, c => c.charCodeAt(0)); }
+async function remindersCard() {
+  const el = $('#remCard'); if (!el) return;
+  let k, sub;
+  try { [k, sub] = await Promise.all([api('/api/push/key'), mySub()]); } catch (e) { el.innerHTML = '<b>Reminders on this phone</b><p>' + esc(e.message) + '</p>'; return; }
+  if (sub === undefined) { el.innerHTML = '<b>Reminders on this phone</b><p style="margin-top:6px">This browser can’t show reminders. Open the board in Chrome and use <i>Add to Home Screen</i> / <i>Install app</i>, then try here again.</p>'; return; }
+  const on = !!sub, blocked = typeof Notification !== 'undefined' && Notification.permission === 'denied';
+  const hourSel = (id, v) => `<select id="${id}" style="width:auto;padding:6px 8px">${HOURS.map(([h, t]) => `<option value="${h}" ${String(h) === String(v) ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+  el.innerHTML = `<b>Reminders on this phone</b>
+    <p style="margin-top:6px">${on ? 'On ✓' : 'Off.'} ${blocked ? 'Notifications are blocked for this site: allow them in the phone’s settings for the board, then come back.' : ''}</p>
+    ${on ? `<label class="remrow"><input type="checkbox" id="remM" ${k.push_morning === '1' ? 'checked' : ''}> Morning: what’s due today, late, or brought up by the weather, at ${hourSel('remMh', k.push_morning_hour)}</label>
+    <label class="remrow"><input type="checkbox" id="remE" ${k.push_evening === '1' ? 'checked' : ''}> Evening: what’s due tomorrow, at ${hourSel('remEh', k.push_evening_hour)}</label>
+    <p class="hint" style="margin:4px 0 0">Nothing due = no reminder. Store lists still come from the BHS app when you pull in.</p>` : ''}
+    <div class="actions">${on ? '<button class="btn" id="remTest">Send me one now</button><button class="btn" id="remOff">Turn off</button>' : '<button class="btn main" id="remOn" style="width:100%">Turn on reminders</button>'}</div>
+    <div class="err" id="remErr"></div>`;
+  const err = m => { $('#remErr').textContent = m; };
+  if ($('#remOn')) $('#remOn').onclick = async () => {
+    try {
+      if ((await Notification.requestPermission()) !== 'granted') return err('The phone said no to notifications. Allow them for the board in the phone’s settings.');
+      const reg = await navigator.serviceWorker.ready;
+      const s2 = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: b64ToBytes(k.key)});
+      await api('/api/push/subscribe', {method: 'POST', body: {subscription: s2.toJSON()}});
+      toast('Reminders are on'); remindersCard();
+    } catch (e) { err(e.message || 'Could not turn them on'); }
+  };
+  if ($('#remOff')) $('#remOff').onclick = async () => {
+    try { await api('/api/push/unsubscribe', {method: 'POST', body: {endpoint: sub.endpoint}}); await sub.unsubscribe(); } catch (e) {}
+    remindersCard();
+  };
+  if ($('#remTest')) $('#remTest').onclick = async () => {
+    try { await api('/api/push/test', {method: 'POST'}); toast('Sent. It should pop up in a few seconds.'); } catch (e) { err(e.message); }
+  };
+  const saveRem = () => api('/api/push/settings', {method: 'POST', body: {push_morning: $('#remM').checked ? 1 : 0, push_morning_hour: +$('#remMh').value,
+    push_evening: $('#remE').checked ? 1 : 0, push_evening_hour: +$('#remEh').value}}).then(() => toast('Saved')).catch(e => err(e.message));
+  ['#remM', '#remMh', '#remE', '#remEh'].forEach(id => { if ($(id)) $(id).onchange = saveRem; });
+}
+
+// ---------- snap a list: photo -> Claude reads it -> he checks -> added
+function shrink(file, max = 1600) {
+  return new Promise(res => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      c.toBlob(b => res(b || file), 'image/jpeg', 0.85);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); res(file); };
+    img.src = url;
+  });
+}
+async function snapList(files) {
+  openSheet(`<h3><span>Reading your list…</span><button class="icon" id="x">✕</button></h3>
+    <p class="hint">Claude is reading ${files.length > 1 ? files.length + ' photos' : 'the photo'}. About 10–20 seconds.</p>`);
+  $('#x').onclick = closeSheet;
+  const fd = new FormData();
+  for (const f of files.slice(0, 4)) fd.append('photo', await shrink(f), 'list.jpg');
+  let j;
+  try {
+    const r = await fetch('/api/scan', {method: 'POST', body: fd, credentials: 'same-origin'});
+    j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'Error ' + r.status);
+  } catch (e) {
+    $('#sheetIn').innerHTML = `<h3><span>Couldn’t read it</span><button class="icon" id="x">✕</button></h3><p>${esc(e.message)}</p>`;
+    $('#x').onclick = closeSheet; return;
+  }
+  showScan(j.items || [], j.note || '');
+}
+function showScan(items, note) {
+  const opt = (vals, v) => vals.map(([k, t]) => `<option value="${esc(k)}" ${String(k) === String(v) ? 'selected' : ''}>${esc(t)}</option>`).join('');
+  const areas = [['', 'No area'], ...(S.areas.length ? S.areas : ['Home', 'Truck', 'Business', 'Bills', 'Personal', 'Family']).map(a => [a, a])];
+  openSheet(`<h3><span>Read ${items.length} line${items.length === 1 ? '' : 's'}</span><button class="icon" id="x">✕</button></h3>
+    ${note ? `<p class="hint">${esc(note)}</p>` : ''}
+    <p class="hint">Fix anything that’s wrong, untick what you don’t want, then add.</p>
+    <datalist id="scanStores">${(S.stores || []).map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+    <div id="scanList">${items.map((i, n) => `<div class="scan ${i.dupe ? 'off' : ''}" data-n="${n}">
+      <label class="scan-top"><input type="checkbox" class="sc-on" ${i.dupe ? '' : 'checked'}>
+        <input class="f-in sc-title" value="${esc(i.title)}"></label>
+      ${i.unsure ? `<div class="scan-warn">Hard to read${i.read_as ? `: looked like “${esc(i.read_as)}”` : ''}. Check it.</div>` : ''}
+      ${i.dupe ? `<div class="scan-warn">Already on the board: ${esc(i.dupe_title)}</div>` : ''}
+      <div class="scan-row">
+        <select class="sc-kind">${opt([['buy', 'Buy'], ['do', 'Do']], i.kind)}</select>
+        <select class="sc-pr">${opt([[1, 'Now'], [2, 'Soon'], [3, 'Someday']], i.priority)}</select>
+        <select class="sc-area">${opt(areas, i.area)}</select>
+        <input class="f-in sc-store" list="scanStores" placeholder="Store" value="${esc(i.store)}" ${i.kind === 'buy' ? '' : 'style="display:none"'}>
+        <input class="f-in sc-qty" placeholder="How many" value="${esc(i.qty)}" ${i.kind === 'buy' ? '' : 'style="display:none"'}>
+      </div></div>`).join('')}</div>
+    <div class="actions"><button class="btn" id="scCancel">Cancel</button><button class="btn main" id="scAdd">Add</button></div>`);
+  const rowsEl = () => [...$('#scanList').querySelectorAll('.scan')];
+  const count = () => { const n = rowsEl().filter(r => r.querySelector('.sc-on').checked).length; $('#scAdd').textContent = `Add ${n} to the board`; $('#scAdd').disabled = !n; };
+  rowsEl().forEach(r => {
+    r.querySelector('.sc-on').onchange = () => { r.classList.toggle('off', !r.querySelector('.sc-on').checked); count(); };
+    r.querySelector('.sc-kind').onchange = e => { const buy = e.target.value === 'buy';
+      r.querySelector('.sc-store').style.display = buy ? '' : 'none'; r.querySelector('.sc-qty').style.display = buy ? '' : 'none'; };
+  });
+  count();
+  $('#x').onclick = $('#scCancel').onclick = closeSheet;
+  $('#scAdd').onclick = async () => {
+    $('#scAdd').disabled = true; let added = 0;
+    const day = new Date().toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
+    for (const r of rowsEl().filter(r => r.querySelector('.sc-on').checked)) {
+      const i = items[+r.dataset.n], kind = r.querySelector('.sc-kind').value;
+      const body = {kind, title: r.querySelector('.sc-title').value, priority: +r.querySelector('.sc-pr').value,
+        area: r.querySelector('.sc-area').value, notes: [`From a photo of a list, ${day}`, i.notes].filter(Boolean).join(' - ')};
+      if (kind === 'buy') { body.store = r.querySelector('.sc-store').value; body.qty = r.querySelector('.sc-qty').value; }
+      try { await api('/api/items', {method: 'POST', body}); added++; } catch (e) { toast(e.message); }
+    }
+    closeSheet(); toast(`Added ${added} to the board`); refresh();
+  };
 }
 
 // ---------- the assistant (Claude), same one the TV talks to

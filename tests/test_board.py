@@ -5,6 +5,7 @@ from datetime import date
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.environ['DB_PATH'] = os.path.join(tempfile.mkdtemp(), 't.db')
 os.environ['BOARD_PASSWORD'] = 'pw'
+os.environ['BOARD_NO_THREADS'] = '1'
 sys.path.insert(0, ROOT)
 import server as S  # noqa: E402
 
@@ -132,6 +133,93 @@ dc = hb.post('/api/diag/code', headers=H).get_json()['code']
 check('a report with the code is kept', S.app.test_client().post('/api/diag', json={'code': dc, 'text': 'TV report'}).status_code == 200)
 check('the owner can read it back', hb.get('/api/diag', headers=H).get_json()['latest'] == 'TV report')
 check('nobody else can read it', S.app.test_client().get('/api/diag').status_code == 403)
+
+# ---- snap a list (Claude stubbed: this pins the plumbing, not how well it reads handwriting)
+import io, scan as SC  # noqa: E402
+os.environ.setdefault('ANTHROPIC_API_KEY', 'test')
+existing = c.post('/api/items', json={'kind': 'buy', 'title': 'Paper towels', 'store': 'Walmart'}).get_json()['item']
+seen = {}
+class ScanMsgs:
+    def create(self, **kw):
+        seen.update(kw)
+        return types.SimpleNamespace(content=[B(type='tool_use', id='s1', name='list_items', input={'items': [
+            {'title': 'trash bags', 'kind': 'buy', 'priority': 2, 'area': 'Home', 'store': 'Walmart'},
+            {'title': 'Pay car insurance', 'kind': 'do', 'priority': 2, 'area': 'Bills', 'store': 'Walmart', 'qty': '3'},
+            {'title': 'Paper towels', 'kind': 'buy', 'priority': 2},
+            {'title': 'Monica pay', 'kind': 'do', 'priority': 9, 'area': 'Nowhere', 'unsure': True, 'read_as': 'monica pay'},
+            {'title': '  ', 'kind': 'buy', 'priority': 2}], 'note': 'One line was crossed out.'})])
+SC.assistant._client = lambda: types.SimpleNamespace(messages=ScanMsgs())
+jpg = (io.BytesIO(b'\xff\xd8\xff fake'), 'list.jpg', 'image/jpeg')
+r = c.post('/api/scan', data={'photo': jpg}, content_type='multipart/form-data')
+j = r.get_json()
+check('a photo of a list comes back as items', r.status_code == 200 and len(j['items']) == 4, j)
+it = {i['title']: i for i in j['items']}
+check('titles are tidied', 'Trash bags' in it, list(it))
+check('a to-do carries no store or quantity', it['Pay car insurance']['store'] == '' and it['Pay car insurance']['qty'] == '', it['Pay car insurance'])
+check('something already on the board is flagged', it['Paper towels']['dupe'] == existing['id'], it['Paper towels'])
+check('a bad priority / area is made safe, unsure kept', it['Monica pay']['priority'] == 3 and it['Monica pay']['area'] == '' and it['Monica pay']['unsure'], it['Monica pay'])
+check('the note comes through', j['note'] == 'One line was crossed out.')
+check('the photo went to Claude with the board as context, forced to the tool', seen['tool_choice']['name'] == 'list_items'
+      and seen['messages'][0]['content'][0]['type'] == 'image' and 'Paper towels' in seen['messages'][0]['content'][-1]['text'])
+check('scanning saves nothing by itself', not any(i['title'] == 'Trash bags' for i in c.get('/api/items').get_json()['items']))
+check('not a photo is refused', c.post('/api/scan', data={'photo': (io.BytesIO(b'x'), 'a.txt', 'text/plain')}, content_type='multipart/form-data').status_code == 400)
+check('the TV may not scan', tv.post('/api/scan', data={'photo': (io.BytesIO(b'\xff\xd8'), 'l.jpg', 'image/jpeg')}, content_type='multipart/form-data').status_code in (401, 403))
+
+# ---- reminders on the phone (push service stubbed; the encryption itself is the BHS app's, checked there against RFC 8291)
+import push as P  # noqa: E402
+from datetime import datetime as _dt  # noqa: E402
+from cryptography.hazmat.primitives.asymmetric import ec as _ec  # noqa: E402
+from cryptography.hazmat.primitives import serialization as _ser  # noqa: E402
+ua = _ec.generate_private_key(_ec.SECP256R1())
+ua_pub = P.b64u(ua.public_key().public_bytes(_ser.Encoding.X962, _ser.PublicFormat.UncompressedPoint))
+sub = {'endpoint': 'https://push.example/abc', 'keys': {'p256dh': ua_pub, 'auth': P.b64u(os.urandom(16))}}
+k = c.get('/api/push/key').get_json()
+check('the phone gets a key to sign up with', len(P.b64u_decode(k['key'])) == 65 and k['phones'] == 0, k)
+check('the key stays the same (a new one would orphan phones)', c.get('/api/push/key').get_json()['key'] == k['key'])
+check('the test button says no phone yet', c.post('/api/push/test').status_code == 409)
+check('a phone signs up', c.post('/api/push/subscribe', json={'subscription': sub}).get_json()['phones'] == 1)
+check('the same phone twice is still one', c.post('/api/push/subscribe', json={'subscription': sub}).get_json()['phones'] == 1)
+check('rubbish is not a subscription', c.post('/api/push/subscribe', json={'subscription': {'endpoint': 'http://x'}}).status_code == 400)
+check('the TV may not sign up for reminders', tv.post('/api/push/subscribe', json={'subscription': sub}).status_code in (401, 403))
+today = S.now_local().date()
+items_t = [{'title': 'Pay car insurance', 'due_date': today.isoformat()},
+           {'title': 'Wrap presents', 'due_date': date.fromordinal(today.toordinal() + 1).isoformat()},
+           {'title': 'Old bill', 'due_date': date.fromordinal(today.toordinal() - 3).isoformat()},
+           {'title': 'Winterize the crawlspace door', 'trigger_hit': 'Freeze tonight (25°)'},
+           {'title': 'Someday thing'}]
+m = P.digest(items_t, today, 'morning')
+check('morning: due today, overdue and the weather, in words', m and 'Due today: Pay car insurance' in m[1] and 'Overdue: Old bill' in m[1]
+      and 'Freeze tonight (25°): Winterize the crawlspace door' in m[1] and m[0] == '3 things on your board today', m)
+e = P.digest(items_t, today, 'evening')
+check("evening: tomorrow's", e == ('Tomorrow', 'Wrap presents'), e)
+check('nothing due = nothing sent', P.digest([{'title': 'x'}], today, 'morning') is None and P.digest([], today, 'evening') is None)
+posted = []
+def fake_post(url, body, headers):
+    posted.append((url, body, headers)); return 201
+conn = S.get_db()
+try:
+    sent = P.send_now(conn, 'T', 'B', post=fake_post)
+finally:
+    conn.close()
+check('a reminder is encrypted for the phone and signed', sent == (1, 0) and posted[0][2]['Content-Encoding'] == 'aes128gcm'
+      and posted[0][2]['Authorization'].startswith('vapid t=') and b'"title"' not in posted[0][1], posted[:1])
+conn = S.get_db()
+try:
+    gone = P.send_now(conn, 'T', 'B', post=lambda u, b, h: 410)
+    check('a phone the push service says is gone is dropped', gone == (0, 1) and P.count(conn) == 0)
+finally:
+    conn.close()
+c.post('/api/push/subscribe', json={'subscription': sub})
+c.post('/api/items', json={'kind': 'do', 'title': 'Due thing', 'due_date': today.isoformat()})
+check('the hours can be changed', c.post('/api/push/settings', json={'push_morning_hour': 8}).get_json()['push_morning_hour'] == '8')
+check('a silly hour is refused', c.post('/api/push/settings', json={'push_morning_hour': 30}).status_code == 400)
+P._post = lambda u, b, h: 201
+S.weather = lambda: None
+at = lambda h: _dt.combine(today, _dt.min.time()).replace(hour=h, tzinfo=S.TZ)
+check('7am: not yet (he set 8)', P.tick(S, at(7)) is None)
+check('8am: the morning reminder goes', P.tick(S, at(8)) == 'morning')
+check('...once a day, however often the clock is checked', P.tick(S, at(9)) is None)
+check('noon: past the window, nothing', P.tick(S, at(12)) is None)
 
 print('\n' + ('ALL PASS' if not fails else f'{len(fails)} FAILED'))
 sys.exit(1 if fails else 0)
