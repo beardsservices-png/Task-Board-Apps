@@ -159,7 +159,7 @@ check('a to-do carries no store or quantity', it['Pay car insurance']['store'] =
 check('something already on the board is flagged', it['Paper towels']['dupe'] == existing['id'], it['Paper towels'])
 check('a bad priority / area is made safe, unsure kept', it['Monica pay']['priority'] == 3 and it['Monica pay']['area'] == '' and it['Monica pay']['unsure'], it['Monica pay'])
 check('the note comes through', j['note'] == 'One line was crossed out.')
-check('the photo went to Claude with the board as context, forced to the tool', seen['tool_choice']['name'] == 'list_items'
+check('the photo went to Claude with the board as context and the tool', seen['tools'][0]['name'] == 'list_items'
       and seen['messages'][0]['content'][0]['type'] == 'image' and 'Paper towels' in seen['messages'][0]['content'][-1]['text'])
 check('scanning saves nothing by itself', not any(i['title'] == 'Trash bags' for i in c.get('/api/items').get_json()['items']))
 check('not a photo is refused', c.post('/api/scan', data={'photo': (io.BytesIO(b'x'), 'a.txt', 'text/plain')}, content_type='multipart/form-data').status_code == 400)

@@ -87,14 +87,15 @@ def read_list(S, conn, photos, client=None):
                                                           stores=', '.join(stores), board=board_txt)})
     client = client or assistant._client()
     try:
-        r = client.messages.create(model=assistant.MODEL, max_tokens=4000, tools=[TOOL],
-                                   tool_choice={'type': 'tool', 'name': 'list_items'},
+        # tool_choice stays 'auto': forcing a tool is refused when the model thinks first. The prompt asks for the call.
+        r = client.messages.create(model=assistant.MODEL, max_tokens=8000, tools=[TOOL],
                                    messages=[{'role': 'user', 'content': content}])
     except anthropic.AuthenticationError:
         raise RuntimeError('The Claude key on Railway was refused. Check ANTHROPIC_API_KEY on the Taskboard service.')
     except anthropic.RateLimitError:
         raise RuntimeError('Claude is busy right now. Try again in a minute.')
     except anthropic.APIStatusError as e:
+        print(f'[scan] Claude said {e.status_code}: {str(e)[:500]}', flush=True)
         raise RuntimeError(f'Claude could not read it ({e.status_code}). Try a clearer or smaller photo.')
     except anthropic.APIConnectionError:
         raise RuntimeError('Could not reach Claude just now.')
