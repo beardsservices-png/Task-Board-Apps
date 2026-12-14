@@ -158,6 +158,8 @@ body.m-lava .lava{display:block}
 .talk .hint2{margin-top:.8rem;font-size:.85rem;color:var(--muted)}
 .dot3::after{content:'…';animation:blink 1.2s infinite}
 @keyframes blink{50%{opacity:.2}}
+.mine{position:fixed;right:.8rem;bottom:.8rem;z-index:50;display:none;padding:.35rem .8rem;border-radius:.6rem;
+  background:var(--text);color:var(--bg);opacity:.75;font-size:.9rem;text-decoration:none}
 .wx-hit{color:var(--accent);font-size:.78rem;white-space:nowrap;margin-top:.2rem}
 </style>
 </head>
@@ -176,6 +178,7 @@ body.m-lava .lava{display:block}
 <div class="over" id="leave"></div>
 <div class="over pair" id="pair"></div>
 <div class="toast" id="toast"></div>
+<a class="mine" id="mine" href="/">&larr; My list</a>
 <div class="imenu" id="imenu"><div class="box" id="imenuBox"></div></div>
 <div class="talk" id="talk"><div class="you" id="talkYou"></div><div class="say" id="talkSay"></div><div class="chg" id="talkChg"></div><div class="hint2" id="talkHint"></div></div>
 
@@ -736,6 +739,8 @@ let toastT;
 function toast(m) { $('#toast').textContent = m; $('#toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('#toast').classList.remove('on'), 3000); }
 
 const PREVIEW = /[?&]preview=1/.test(location.search);
+// Opened on the phone (📺 on the list page), not inside the TV app: a way back to the list.
+if (!PREVIEW && !window.BoardApp) document.getElementById('mine').style.display = 'block';
 // ---------- motion you can see (Brian, 3 Dec: "if it moves I want to see it clearly", like the old
 // aquarium / pipes screen savers). Three kinds, each on or off in Arrange the TV screen, one speed:
 //   float   the whole board, a little smaller, glides around the screen and turns at the edges
