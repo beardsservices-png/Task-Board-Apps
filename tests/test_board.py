@@ -221,5 +221,52 @@ check('8am: the morning reminder goes', P.tick(S, at(8)) == 'morning')
 check('...once a day, however often the clock is checked', P.tick(S, at(9)) is None)
 check('noon: past the window, nothing', P.tick(S, at(12)) is None)
 
+# ---- auto-tidy: untouched items go back to "Still true?" by themselves
+conn = S.get_db()
+try:
+    mk = lambda t, **kw: S.add_item(conn, {'kind': 'do', 'title': t, **kw})
+    old = '2026-09-01T09:00:00-05:00'
+    a1, a2, a3, a4, a5 = mk('Stale soon thing'), mk('Stale with a date', due_date='2027-01-05'), mk('Stale repeat', repeat='monthly'), mk('Stale someday', priority=3), mk('Fresh thing')
+    a6 = mk('Someday, very old', priority=3)
+    conn.execute('UPDATE items SET updated_at = ? WHERE id IN (?, ?, ?)', (old, a1['id'], a2['id'], a3['id']))
+    conn.execute('UPDATE items SET updated_at = ? WHERE id = ?', ('2026-10-20T09:00:00-05:00', a4['id']))
+    conn.execute('UPDATE items SET updated_at = ? WHERE id = ?', ('2026-06-01T09:00:00-05:00', a6['id']))
+    conn.commit()
+    n = S.tidy_stale(conn, now=S.datetime(2026, 12, 14, 9, tzinfo=S.TZ))
+    rv = {r['id'] for r in conn.execute('SELECT id FROM items WHERE review = 1')}
+    check('an untouched item goes back to Still true?', a1['id'] in rv)
+    check('dated, repeating and fresh items are left alone', not ({a2['id'], a3['id'], a5['id']} & rv))
+    check('someday gets twice as long (8 weeks: no; 28 weeks: yes)', a4['id'] not in rv and a6['id'] in rv)
+    S.set_setting(conn, 'tidy_weeks', '0')
+    conn.execute('UPDATE items SET review = 0'); conn.commit()
+    check('off means off', S.tidy_stale(conn, now=S.datetime(2026, 12, 14, 9, tzinfo=S.TZ)) == 0)
+finally:
+    conn.close()
+check('the tidy setting can be changed', c.post('/api/tidy', json={'weeks': 8}).get_json()['weeks'] == 8)
+check('a silly setting is refused', c.post('/api/tidy', json={'weeks': 'x'}).status_code == 400)
+kept = c.put(f"/api/items/{a1['id']}", json={'review': 0}).get_json()['item']
+check('keeping one restarts its clock', kept['review'] == 0 and kept['updated_at'] > old)
+
+# ---- plan my day (Claude stubbed)
+pid = c.post('/api/items', json={'kind': 'do', 'title': 'Winterize the crawlspace door', 'priority': 1}).get_json()['item']['id']
+class PlanMsgs:
+    def create(self, **kw):
+        seen.clear(); seen.update(kw)
+        return types.SimpleNamespace(content=[B(type='tool_use', id='p1', name='day_plan', input={
+            'summary': 'Outside work while it is warm, then Walmart.',
+            'steps': [{'time': '10:00 AM', 'title': 'Winterize the crawlspace door', 'item_ids': [pid, 999999], 'why': '45° and dry'},
+                      {'time': '1:00 PM', 'title': 'Walmart run', 'item_ids': []}, {'time': '', 'title': ''}]})])
+A._client = lambda: types.SimpleNamespace(messages=PlanMsgs())
+check('no plan before one is made', c.get('/api/plan').get_json()['plan'] is None)
+r = c.post('/api/plan', json={'span': 'morning'})
+pl = r.get_json().get('plan') or {}
+check('a plan comes back in order, bad ids and empty steps dropped', r.status_code == 200 and len(pl['steps']) == 2
+      and pl['steps'][0]['item_ids'] == [pid], pl)
+check('Claude got the board, the weather words and the span', 'the morning' in seen['messages'][0]['content'][1]['text'] and 'Open items' in seen['messages'][0]['content'][0]['text'])
+check('the plan is kept for today and on the TV\'s board', c.get('/api/plan').get_json()['plan']['summary'].startswith('Outside')
+      and c.get('/api/board').get_json()['plan']['steps'][1]['title'] == 'Walmart run')
+c.delete('/api/plan')
+check('it can be cleared', c.get('/api/plan').get_json()['plan'] is None)
+
 print('\n' + ('ALL PASS' if not fails else f'{len(fails)} FAILED'))
 sys.exit(1 if fails else 0)

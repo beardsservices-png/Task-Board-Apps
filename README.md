@@ -60,3 +60,13 @@ Rebuild the app: `tv-app/build.sh` (JDK + Android SDK platform 35 / build-tools 
   `GET /api/push/key`, `POST /api/push/subscribe|unsubscribe|settings|test`. The VAPID key is made once
   and kept in `settings` (`vapid_private_pem`): do not delete it, a new key orphans every phone.
   Owner only; the TV cannot sign up. Store lists on arrival still come from the BHS app.
+
+## Plan my day and auto-tidy (14 Dec 2026)
+
+- **🗓 Plan my day** (To do tab, and the 💬 sheet): `POST /api/plan {span: day|morning|afternoon|evening}`
+  (`assistant.plan`): Claude orders the Now/Soon items around the hourly weather, one store run per store,
+  room to breathe. Kept for today in `settings.day_plan`; the TV's Today panel shows it (`/api/board` `plan`),
+  the phone ticks a step's items off. `GET` reads it, `DELETE` clears it. The TV may read, not make, a plan.
+- **Auto-tidy** (Settings -> Keep the board tidy, default 6 weeks, 0 = off; `GET|POST /api/tidy`): once a
+  day, an open item nobody has touched in that long goes back to *Still true?* (Someday: twice as long).
+  Anything with a date, a repeat, a weather trigger or a mileage interval is left alone.

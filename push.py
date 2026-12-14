@@ -235,8 +235,9 @@ def tick(S, now=None):
     return None
 
 
-def start(S):
-    """A thread that looks every 5 minutes. One gunicorn worker; the daily claim covers the rest."""
+def start(S, also=()):
+    """A thread that looks every 5 minutes. One gunicorn worker; the daily claim covers the rest.
+    `also`: other once-a-day jobs (each guards itself), e.g. the board's auto-tidy."""
     if os.environ.get('BOARD_NO_THREADS'):
         return
 
@@ -244,5 +245,10 @@ def start(S):
         time.sleep(30)
         while True:
             tick(S)
+            for job in also:
+                try:
+                    job()
+                except Exception as e:
+                    print(f'[board] daily job failed: {e}', flush=True)
             time.sleep(300)
     threading.Thread(target=loop, daemon=True, name='board-reminders').start()

@@ -334,3 +334,89 @@ def brief(S, conn):
     b = {'date': today, 'text': out['reply']}
     S.set_setting(conn, 'brief', json.dumps(b))
     return b
+
+
+# --------------------------------------------------------------------------- plan my day off
+# Brian (14 Dec 2026) picked "plan my day off": on a free day, an order for the day from his Now and
+# Soon items, the weather by the hour, how long things take and which stores he would hit. Kept for the
+# day in settings ('day_plan') so the TV's Today panel shows it and the phone can tick steps off.
+
+PLAN_TOOL = {
+    'name': 'day_plan',
+    'description': "The plan for Brian's day, in order.",
+    'input_schema': {'type': 'object', 'properties': {
+        'summary': {'type': 'string', 'description': 'One or two spoken sentences: the shape of the day and why'},
+        'steps': {'type': 'array', 'items': {'type': 'object', 'properties': {
+            'time': {'type': 'string', 'description': 'Start time like "8:00 AM"'},
+            'title': {'type': 'string', 'description': 'Short: "Winterize the crawlspace door" or "Walmart run: 12 things"'},
+            'item_ids': {'type': 'array', 'items': {'type': 'integer'}, 'description': 'Board item ids this step covers'},
+            'why': {'type': 'string', 'description': 'A few words: "dry and 45° before noon", "due Friday"'}},
+            'required': ['time', 'title']}}},
+        'required': ['summary', 'steps']},
+}
+
+PLAN_SPANS = {'day': ('8:00 AM', '6:00 PM', 'the whole day'), 'morning': ('8:00 AM', '12:00 PM', 'the morning'),
+              'afternoon': ('1:00 PM', '6:00 PM', 'the afternoon'), 'evening': ('5:00 PM', '9:00 PM', 'the evening')}
+
+
+def plan(S, conn, span='day', client=None):
+    """Make (and keep for today) a plan. Raises RuntimeError in plain words."""
+    import anthropic
+    if not enabled():
+        raise RuntimeError('Planning needs the Claude key on Railway (ANTHROPIC_API_KEY on the Taskboard service).')
+    start, end, words = PLAN_SPANS.get(span, PLAN_SPANS['day'])
+    now = S.now_local()
+    if span == 'day' and now.hour >= 8:
+        start = now.strftime('%-I:00 %p') if now.minute < 15 else (now.replace(minute=0) + timedelta(hours=1)).strftime('%-I:00 %p')
+    w = S.weather() or {}
+    hours = ' '.join(f"{h['t']} {h['temp']}F {h['sky']} rain {h['rain']}%." for h in w.get('hours', []))
+    ctx = context_block(S, conn)
+    hits = S.trigger_hits(w)
+    ask_text = (f"Plan {words} for me, from {start} to {end} today. This is time off from the business: "
+                f"house, truck, errands, bills, family. Use the board items (by id). Weather by hour: {hours or 'unknown'}. "
+                f"Weather triggers on now: {', '.join(hits.values()) or 'none'}.\n"
+                "Rules: do what is due or overdue and what the weather says first; outdoor work in the warmest, driest hours; "
+                "one store run per store, all its buy items in one step (count them), stores near each other back to back; "
+                "short jobs fill gaps; leave a lunch break around noon for a whole day; do not fill every minute "
+                "(about 70%); use est_mins where given, else guess sensibly. Someday items only if there is room. "
+                "Leave out anything that cannot be done today (closed stores at night, a part not bought yet comes after the store run). "
+                "Call day_plan once.")
+    client = client or _client()
+    try:
+        r = client.messages.create(model=MODEL, max_tokens=6000, system=SYSTEM, tools=[PLAN_TOOL],
+                                   messages=[{'role': 'user', 'content': [
+                                       {'type': 'text', 'text': f'<context>\n{ctx}\n</context>'},
+                                       {'type': 'text', 'text': ask_text}]}])
+    except anthropic.AuthenticationError:
+        raise RuntimeError('The Claude key on Railway was refused. Check ANTHROPIC_API_KEY on the Taskboard service.')
+    except anthropic.RateLimitError:
+        raise RuntimeError('Claude is busy right now. Try again in a minute.')
+    except anthropic.APIStatusError as e:
+        print(f'[plan] Claude said {e.status_code}: {str(e)[:500]}', flush=True)
+        raise RuntimeError(f'Claude answered with an error ({e.status_code}). Try again in a minute.')
+    except anthropic.APIConnectionError:
+        raise RuntimeError('Could not reach Claude just now.')
+    use = next((b for b in r.content if getattr(b, 'type', '') == 'tool_use'), None)
+    if use is None:
+        raise RuntimeError("Couldn't put a plan together. Try again.")
+    data = dict(use.input or {})
+    ids = {i['id'] for i in S.list_items(conn, 'open')}
+    steps = []
+    for s in data.get('steps') or []:
+        title = str(s.get('title') or '').strip()[:120]
+        if title:
+            steps.append({'time': str(s.get('time') or '').strip()[:12], 'title': title,
+                          'item_ids': [i for i in (s.get('item_ids') or []) if isinstance(i, int) and i in ids],
+                          'why': str(s.get('why') or '').strip()[:120]})
+    p = {'date': now.date().isoformat(), 'made_at': S.stamp(), 'span': span,
+         'summary': str(data.get('summary') or '').strip()[:400], 'steps': steps[:20]}
+    S.set_setting(conn, 'day_plan', json.dumps(p))
+    return p
+
+
+def todays_plan(S, conn):
+    try:
+        p = json.loads(S.setting(conn, 'day_plan') or 'null')
+    except ValueError:
+        return None
+    return p if p and p.get('date') == S.now_local().date().isoformat() else None

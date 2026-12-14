@@ -94,6 +94,14 @@ label.f{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
 .login input{width:100%;margin:14px 0 10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:13px}
 .login .btn{width:100%}
 .err{color:var(--late);font-size:14px;min-height:20px}
+.plan-spans{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pstep{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.pstep.done{opacity:.5}
+.pstep .pt{flex:none;width:70px;color:var(--muted);font-variant-numeric:tabular-nums;font-size:14px}
+.pstep .pw{flex:1;min-width:0}
+.pstep .pw small{display:block;color:var(--muted);margin-top:2px}
+.pstep .btn{flex:none;padding:8px 12px}
+.pstep .pk{flex:none;color:var(--accent);padding:0 12px}
 .scan{border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:8px;background:var(--bg)}
 .scan.off{opacity:.5}
 .scan-top{display:flex;gap:10px;align-items:center}
@@ -204,7 +212,8 @@ function renderShell() {
 
 async function refresh() {
   try {
-    const [open, done] = await Promise.all([api('/api/items'), api('/api/items?status=done')]);
+    const [open, done, pl] = await Promise.all([api('/api/items'), api('/api/items?status=done'), api('/api/plan').catch(() => ({}))]);
+    S.plan = pl.plan || null;
     if (open.theme) setTheme(open.theme, false);
     S.items = open.items; S.done = done.items; S.areas = open.areas; S.stores = open.stores;
     render();
@@ -220,7 +229,8 @@ function render() {
     `<button class="tab ${S.tab === k && !S.review ? 'on' : ''}" data-t="${k}">${l}${n ? `<span class="n">${n}</span>` : ''}</button>`).join('');
   $('#tabs').querySelectorAll('.tab').forEach(b => b.onclick = () => { S.tab = b.dataset.t; S.review = false; save('tab', S.tab); render(); });
   let html = '';
-  if (rev.length && !S.review) html += `<div class="banner"><p><b>${rev.length}</b> things from your old May board. Still true?</p><button id="rvGo">Go through them</button></div>`;
+  if (rev.length && !S.review) html += `<div class="banner"><p><b>${rev.length}</b> thing${rev.length === 1 ? '' : 's'} nobody has touched in a while. Still true?</p><button id="rvGo">Go through them</button></div>`;
+  if (!S.review && S.tab === 'do') html += planBanner();
   if (S.review) html += reviewView(rev);
   else if (S.tab === 'do') html += doView(doList);
   else if (S.tab === 'buy') html += buyView(buyList);
@@ -228,6 +238,7 @@ function render() {
   else html += doneView();
   $('#main').innerHTML = html;
   if ($('#rvGo')) $('#rvGo').onclick = () => { S.review = true; render(); };
+  if ($('#planGo')) $('#planGo').onclick = () => openPlan();
   wire();
 }
 
@@ -278,7 +289,7 @@ function doneView() {
 }
 function reviewView(list) {
   if (!list.length) { S.review = false; return doView(S.items.filter(i => i.kind === 'do' && !i.review)); }
-  return `<h2>From the May board · ${list.length} left</h2><p class="hint">Keep it, it's done, or it doesn't matter any more. Kept ones go on the board (and the TV).</p>
+  return `<h2>Still true? · ${list.length} left</h2><p class="hint">Old ones and ones nobody has touched in weeks. Keep it, it's done, or it doesn't matter any more. Kept ones go back on the board (and the TV).</p>
   <div class="list">${list.map(i => row(i, `<div class="rv"><button class="keep" data-keep="${i.id}">Keep</button>
      <button data-rvdone="${i.id}">Already done</button><button data-drop="${i.id}">Doesn't matter</button></div>`)).join('')}</div>
   <div class="actions"><button class="btn" id="rvBack">Back to the list</button></div>`;
@@ -392,7 +403,8 @@ function openEdit(id) {
 
 async function openSettings() {
   let st = {}, devs = {devices: []};
-  try { [st, devs] = await Promise.all([api('/api/settings'), api('/api/tv/devices')]); } catch (e) { if (e.message === 'login') return; }
+  let tidy = {weeks: 6};
+  try { [st, devs, tidy] = await Promise.all([api('/api/settings'), api('/api/tv/devices'), api('/api/tidy')]); } catch (e) { if (e.message === 'login') return; }
   openSheet(`<h3><span>Settings</span><button class="icon" id="x">✕</button></h3>
     <div class="card"><b>Connect a TV</b>
       <p style="margin-top:6px">Open <b>BHS Board</b> on the TV. It shows a 6-digit code. Type it here.</p>
@@ -414,6 +426,9 @@ async function openSettings() {
       <label class="f">Leave out events whose name has</label><input class="f-in" id="calIgn" value="${esc(st.calendar_ignore || '')}">
       <div class="actions"><button class="btn" id="calClear">Unlink</button><button class="btn main" id="calSave">Save</button></div>
     </div>
+    <div class="card"><b>Keep the board tidy</b>
+      <p style="margin-top:6px">Anything nobody has touched in this long goes back to <i>Still true?</i> by itself. Things with a date, a repeat, the weather or miles are left alone; Someday things get twice as long.</p>
+      <select id="tidyW">${[[0, 'Off'], [4, '4 weeks'], [6, '6 weeks'], [8, '8 weeks'], [12, '12 weeks']].map(([v, t]) => `<option value="${v}" ${v === (tidy.weeks ?? 6) ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
     <div class="card"><b>Quick add, by typing or saying it</b>
       <p style="margin:6px 0 0;line-height:1.6">“buy 2 brake pads @autozone !” → To buy, AutoZone, now<br>“pay the propane bill monthly friday” → repeats<br>“winterize crawlspace door #home ~” → someday<br>“furnace filter ^” → before I leave</p></div>
     <div class="actions"><button class="btn warn" id="out">Sign out of this phone</button></div>`);
@@ -437,6 +452,7 @@ async function openSettings() {
   };
   $('#calClear').onclick = async () => { await api('/api/settings', {method: 'POST', body: {calendar_url: ''}}); openSettings(); };
   $('#out').onclick = async () => { await api('/api/logout', {method: 'POST'}); location.reload(); };
+  $('#tidyW').onchange = async e => { try { await api('/api/tidy', {method: 'POST', body: {weeks: +e.target.value}}); toast('Saved'); } catch (x) { toast(x.message); } };
   remindersCard();
 }
 
@@ -481,6 +497,46 @@ async function remindersCard() {
   const saveRem = () => api('/api/push/settings', {method: 'POST', body: {push_morning: $('#remM').checked ? 1 : 0, push_morning_hour: +$('#remMh').value,
     push_evening: $('#remE').checked ? 1 : 0, push_evening_hour: +$('#remEh').value}}).then(() => toast('Saved')).catch(e => err(e.message));
   ['#remM', '#remMh', '#remE', '#remEh'].forEach(id => { if ($(id)) $(id).onchange = saveRem; });
+}
+
+// ---------- plan my day off (the plan is kept for today; the TV's Today panel shows it too)
+const itemDone = id => !S.items.some(i => i.id === id);
+function stepDone(st) { return st.item_ids && st.item_ids.length && st.item_ids.every(itemDone); }
+function planBanner() {
+  if (!S.plan) return `<div style="text-align:right;margin-top:10px"><button class="btn" id="planGo" style="padding:8px 12px">🗓 Plan my day</button></div>`;
+  const next = S.plan.steps.find(st => !stepDone(st));
+  return `<div class="banner plan"><p><b>Today's plan</b>${next ? ` · next: ${esc(next.time)} ${esc(next.title)}` : ' · all done 👍'}</p><button id="planGo">Open</button></div>`;
+}
+function openPlan() {
+  if (S.plan) return showPlan(S.plan);
+  openSheet(`<h3><span>Plan my day</span><button class="icon" id="x">✕</button></h3>
+    <p class="hint">The assistant orders your Now and Soon things around the weather, groups the store runs, and leaves room to breathe. It shows on the TV too.</p>
+    <div class="plan-spans">${[['day', 'Rest of the day'], ['morning', 'Morning'], ['afternoon', 'Afternoon'], ['evening', 'Evening']].map(([k, t]) => `<button class="btn ${k === 'day' ? 'main' : ''}" data-span="${k}">${t}</button>`).join('')}</div>`);
+  $('#x').onclick = closeSheet;
+  $('#sheetIn').querySelectorAll('[data-span]').forEach(b => b.onclick = () => makePlan(b.dataset.span));
+}
+async function makePlan(span) {
+  $('#sheetIn').innerHTML = `<h3><span>Planning…</span><button class="icon" id="x">✕</button></h3><p class="hint">About 20 seconds. Looking at the weather, what's due, and your store runs.</p>`;
+  $('#x').onclick = closeSheet;
+  try { const r = await api('/api/plan', {method: 'POST', body: {span}}); S.plan = r.plan; showPlan(r.plan); render(); }
+  catch (e) { $('#sheetIn').innerHTML = `<h3><span>Couldn’t plan it</span><button class="icon" id="x">✕</button></h3><p>${esc(e.message)}</p>`; $('#x').onclick = closeSheet; }
+}
+function showPlan(p) {
+  openSheet(`<h3><span>Today's plan</span><button class="icon" id="x">✕</button></h3>
+    ${p.summary ? `<p style="margin:0 0 8px;line-height:1.5">${esc(p.summary)}</p>` : ''}
+    <div class="plan-steps">${p.steps.map((st, n) => { const d = stepDone(st);
+      return `<div class="pstep ${d ? 'done' : ''}"><div class="pt">${esc(st.time)}</div><div class="pw"><b>${esc(st.title)}</b>${st.why ? `<small>${esc(st.why)}</small>` : ''}</div>
+      ${st.item_ids && st.item_ids.length && !d ? `<button class="btn" data-step="${n}">✓</button>` : (d ? '<span class="pk">✓</span>' : '')}</div>`; }).join('')}</div>
+    <p class="hint">✓ ticks off the board items in that step. The TV's Today panel shows this plan until midnight.</p>
+    <div class="actions"><button class="btn" id="plClear">Clear it</button><button class="btn" id="plNew">Make a new one</button></div>`);
+  $('#x').onclick = closeSheet;
+  $('#sheetIn').querySelectorAll('[data-step]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    for (const id of p.steps[+b.dataset.step].item_ids) { if (!itemDone(id)) await api(`/api/items/${id}/done`, {method: 'POST', body: {done: true}}).catch(() => {}); }
+    await refresh(); showPlan(p);
+  });
+  $('#plNew').onclick = () => { S.plan = null; openPlan(); };
+  $('#plClear').onclick = async () => { await api('/api/plan', {method: 'DELETE'}); S.plan = null; closeSheet(); render(); };
 }
 
 // ---------- snap a list: photo -> Claude reads it -> he checks -> added
@@ -564,6 +620,7 @@ async function openChat() {
   openSheet(`<h3><span>Assistant</span><button class="icon" id="x">✕</button></h3>
     <div id="chatLog" style="max-height:58dvh;overflow:auto;padding:2px">${h.turns.map(t => `<div class="bub ${t.role === 'user' ? 'me' : 'ai'}">${esc(t.text)}</div>`).join('') ||
       `<div class="bub ai">Hey. Tell me what's on your plate, ask what to knock out first, or say "plan my Saturday".</div>`}</div>
+    <button class="btn" id="chatPlan" style="width:100%;margin-top:8px">🗓 Plan my day</button>
     ${h.enabled ? '' : '<p class="err">The assistant needs its Claude key on Railway first (ANTHROPIC_API_KEY on the Taskboard service).</p>'}
     <form class="add" id="chatForm" autocomplete="off" style="margin-top:10px">
       <input id="chatBox" placeholder="Ask or tell it anything…" enterkeyhint="send">
@@ -571,6 +628,7 @@ async function openChat() {
       <button class="go">Send</button></form>`);
   const log = $('#chatLog'); log.scrollTop = log.scrollHeight;
   $('#x').onclick = closeSheet;
+  $('#chatPlan').onclick = () => openPlan();
   const send = async () => {
     const text = $('#chatBox').value.trim(); if (!text) return;
     $('#chatBox').value = '';

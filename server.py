@@ -191,7 +191,7 @@ OPEN_API = ('/api/login', '/api/logout', '/api/me', '/api/pair/start', '/api/pai
 # change settings or connect another TV.
 TV_ALLOWED = (('GET', '/api/board'), ('GET', '/api/items'), ('POST', '/api/items'), ('POST', '/api/quick'), ('GET', '/api/pics'),
               ('POST', '/api/assistant'), ('POST', '/api/assistant/undo'), ('GET', '/api/assistant/history'),
-              ('GET', '/api/brief'), ('POST', '/api/tv/log'))
+              ('GET', '/api/brief'), ('POST', '/api/tv/log'), ('GET', '/api/plan'))
 TV_DONE = re.compile(r'^/api/items/\d+/(done|undo-repeat)$')
 TV_EDIT = re.compile(r'^/api/items/\d+$')     # the TV may change an item (priority, date, leaving list), not delete it
 TV_PIC = re.compile(r'^/api/pics/\d+/(file|show)$')
@@ -749,10 +749,11 @@ def board():
     conn2 = get_db()
     try:
         items = board_items(conn2, w)
+        plan_now = assistant.todays_plan(sys.modules[__name__], conn2)
     finally:
         conn2.close()
     return jsonify({'now': stamp(), 'today': now_local().date().isoformat(), 'weather': w,
-                    'assistant': assistant.enabled(),
+                    'assistant': assistant.enabled(), 'plan': plan_now,
                     'calendar': events, 'calendar_error': cal_err, 'calendar_linked': bool(cal_url),
                     'items': items, 'done_today': done_today, 'done_week': done_week, 'layout': layout, 'theme': theme, 'review_waiting': review,
                     'tv': g.who.get('name') if g.who['role'] == 'tv' else None})
@@ -1429,8 +1430,82 @@ def push_test():
         conn.close()
 
 
+# --------------------------------------------------------------------------- plan my day off
+
+@app.route('/api/plan', methods=['GET', 'POST', 'DELETE'])
+def day_plan():
+    S = sys.modules[__name__]
+    conn = get_db()
+    try:
+        if request.method == 'GET':
+            return jsonify({'plan': assistant.todays_plan(S, conn)})
+        if request.method == 'DELETE':
+            set_setting(conn, 'day_plan', '')
+            return jsonify({'ok': True})
+        span = str((request.get_json(silent=True) or {}).get('span') or 'day')
+        try:
+            return jsonify({'ok': True, 'plan': assistant.plan(S, conn, span)})
+        except RuntimeError as e:
+            return bad(str(e), 503)
+    finally:
+        conn.close()
+
+
+# --------------------------------------------------------------------------- auto-tidy
+# Brian (14 Dec 2026): the May pile showed what happens to a list nobody prunes. Once a day, an item
+# nobody has touched in N weeks (default 6; someday items twice that) goes back to "Still true?" by
+# itself. Left alone: anything with a date, a repeat, a weather trigger or a mileage interval, because
+# those come back when they matter. Keeping it puts it back with a fresh clock.
+
+TIDY_DEFAULT = '6'
+
+
+def tidy_stale(conn, now=None):
+    weeks = int(setting(conn, 'tidy_weeks', TIDY_DEFAULT) or 0)
+    if weeks <= 0:
+        return 0
+    now = now or now_local()
+    cut = (now - timedelta(weeks=weeks)).isoformat(timespec='seconds')
+    cut3 = (now - timedelta(weeks=weeks * 2)).isoformat(timespec='seconds')
+    cur = conn.execute(
+        "UPDATE items SET review = 1 WHERE status = 'open' AND review = 0 "
+        "AND COALESCE(due_date, '') = '' AND COALESCE(repeat, '') = '' AND COALESCE(trigger, '') = '' "
+        "AND COALESCE(miles_every, 0) = 0 AND COALESCE(updated_at, created_at, '') != '' "
+        "AND COALESCE(updated_at, created_at) < CASE WHEN priority = 3 THEN ? ELSE ? END", (cut3, cut))
+    conn.commit()
+    return cur.rowcount
+
+
+def daily_tidy():
+    conn = get_db()
+    try:
+        if push.claim(conn, 'tidy_last', now_local().date().isoformat()):
+            n = tidy_stale(conn)
+            if n:
+                print(f'[tidy] {n} untouched item(s) back to Still true?', flush=True)
+    finally:
+        conn.close()
+
+
+@app.route('/api/tidy', methods=['GET', 'POST'])
+def tidy_settings():
+    conn = get_db()
+    try:
+        if request.method == 'POST':
+            try:
+                w = int((request.get_json(silent=True) or {}).get('weeks'))
+            except (TypeError, ValueError):
+                return bad('weeks is a number (0 = off)')
+            if not 0 <= w <= 52:
+                return bad('weeks is 0 to 52')
+            set_setting(conn, 'tidy_weeks', str(w))
+        return jsonify({'weeks': int(setting(conn, 'tidy_weeks', TIDY_DEFAULT) or 0)})
+    finally:
+        conn.close()
+
+
 init_db()
-push.start(sys.modules[__name__])
+push.start(sys.modules[__name__], also=(daily_tidy,))
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=int(os.environ.get('PORT', 5000)))

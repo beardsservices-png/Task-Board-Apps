@@ -268,6 +268,12 @@ const PANEL = {
   today() {
     const today = localISO();
     let h = `<h2>Today</h2>`;
+    if (D.plan && D.plan.steps && D.plan.steps.length) {
+      const open = new Set(live().map(i => i.id));
+      h += `<h3>The plan</h3>` + D.plan.steps.map(st => { const done = st.item_ids && st.item_ids.length && st.item_ids.every(id => !open.has(id));
+        return `<div class="ev" style="${done ? 'opacity:.45;text-decoration:line-through' : ''}"><span class="when">${esc(st.time)}</span><span class="what">${esc(st.title)}</span></div>`; }).join('');
+      h += `<h3>Calendar &amp; due</h3>`;
+    }
     if (!D.calendar_linked) {
       const due = live().filter(i => i.due_date && i.due_date <= today);
       h += due.length ? draw(due) : `<div class="quiet">Nothing due today.</div>`;
