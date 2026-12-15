@@ -32,7 +32,8 @@ import android.widget.TextView;
  *
  * Remote, while the window is up:
  *   arrows / OK  go to what is in the window (next row of the build, next picture)
- *   hold OK      changes what the arrows do: Use -> Move -> Size -> Use
+ *   hold OK      changes what the arrows do: Use -> Move -> Size -> See-through -> Use
+ *                (see-through, Brian 15 Dec: left/right = fainter/more solid, 20% to 100%)
  *   Back         in Move or Size: back to Use. In Use: hides the window.
  * Where it sits and how big it is are remembered.
  *
@@ -40,8 +41,10 @@ import android.widget.TextView;
  */
 public class PipService extends Service {
     static final String EXTRA_URL = "url";
-    private static final int MODE_USE = 0, MODE_MOVE = 1, MODE_SIZE = 2;
-    private static final String[] MODE_NAME = { "Arrows: the window's content", "Arrows: move", "Arrows: size" };
+    private static final int MODE_USE = 0, MODE_MOVE = 1, MODE_SIZE = 2, MODE_SEE = 3, MODES = 4;
+    private static final String[] MODE_NAME = { "Arrows: the window's content", "Arrows: move", "Arrows: size",
+            "Arrows: see-through (left fainter, right more solid)" };
+    private static final float MIN_ALPHA = 0.2f;
     private static final long HOLD_MS = 700;
 
     private WindowManager wm;
@@ -69,7 +72,7 @@ public class PipService extends Service {
         if (root == null) build();
         if (url != null) web.loadUrl(url);
         root.requestFocus();
-        flash(MODE_NAME[mode] + "  ·  hold OK to move or size  ·  Back hides");
+        flash(MODE_NAME[mode] + "  ·  hold OK to move, size or see through  ·  Back hides");
         return START_STICKY;
     }
 
@@ -123,6 +126,7 @@ public class PipService extends Service {
                 p.getInt("w", sw * 3 / 10), p.getInt("h", sh * 3 / 10), type,
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.TOP | Gravity.LEFT;
+        lp.alpha = Math.max(MIN_ALPHA, Math.min(1f, p.getFloat("a", 1f)));
         lp.x = p.getInt("x", sw - lp.width - sw / 30);
         lp.y = p.getInt("y", sh / 20);
         clamp();
@@ -139,7 +143,8 @@ public class PipService extends Service {
     }
 
     private void save() {
-        prefs().edit().putInt("x", lp.x).putInt("y", lp.y).putInt("w", lp.width).putInt("h", lp.height).apply();
+        prefs().edit().putInt("x", lp.x).putInt("y", lp.y).putInt("w", lp.width).putInt("h", lp.height)
+                .putFloat("a", lp.alpha).apply();
     }
 
     private void flash(String text) {
@@ -157,8 +162,9 @@ public class PipService extends Service {
             if (down && e.getRepeatCount() == 0) holdFired = false;
             if (down && !holdFired && e.getEventTime() - e.getDownTime() >= HOLD_MS) {
                 holdFired = true;
-                mode = (mode + 1) % 3;
-                flash(MODE_NAME[mode] + (mode == MODE_USE ? "" : "  ·  Back when done"));
+                mode = (mode + 1) % MODES;
+                flash(MODE_NAME[mode] + (mode == MODE_SEE ? "  ·  now " + Math.round(lp.alpha * 100) + "%" : "")
+                        + (mode == MODE_USE ? "" : "  ·  Back when done"));
             } else if (up && !holdFired && mode == MODE_USE) {
                 sendToPage(KeyEvent.KEYCODE_ENTER);
             }
@@ -176,6 +182,14 @@ public class PipService extends Service {
         if (!arrow) return false;           // volume, input, home: the TV's own
         if (!down) return true;
         if (mode == MODE_USE) { sendToPage(code); return true; }
+        if (mode == MODE_SEE) {
+            float d = (code == KeyEvent.KEYCODE_DPAD_RIGHT || code == KeyEvent.KEYCODE_DPAD_UP) ? 0.1f : -0.1f;
+            lp.alpha = Math.max(MIN_ALPHA, Math.min(1f, Math.round((lp.alpha + d) * 10) / 10f));
+            wm.updateViewLayout(root, lp);
+            save();
+            flash(MODE_NAME[mode] + "  ·  " + Math.round(lp.alpha * 100) + "%  ·  Back when done");
+            return true;
+        }
         DisplayMetrics dm = getResources().getDisplayMetrics();
         int step = Math.max(8, dm.widthPixels / (e.getRepeatCount() > 3 ? 25 : 60));
         int dx = code == KeyEvent.KEYCODE_DPAD_LEFT ? -step : code == KeyEvent.KEYCODE_DPAD_RIGHT ? step : 0;
